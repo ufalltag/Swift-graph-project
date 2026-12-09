@@ -1,0 +1,9 @@
+# .gitignore | Автор: ufalltag | Создан: 2026-12-09
+
+# Локальные файлы macOS и IDE
+.DS_Store
+/.idea/
+
+# Личная памятка и отчёт о её создании
+/COMMANDS.md
+/reports/tasks/commands.md
