@@ -7,3 +7,25 @@
 # Личная памятка и отчёт о её создании
 /COMMANDS.md
 /reports/tasks/commands.md
+
+# Rust / Cargo
+target/
+**/*.rs.bk
+
+# Swift Package Manager
+.build/
+.swiftpm/xcode/xcuserdata/
+
+# Xcode — локальная сборка, отчёты и настройки пользователя
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+*.dSYM.zip
+*.ipa
+
+# Профили покрытия Rust и Swift
+*.profraw
+*.profdata
