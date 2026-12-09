@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- local.swift-graph.daily.plist | Автор: ufalltag | Создан: 2026-12-09 -->
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>Label</key>
+	<string>local.swift-graph.daily</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/codex</string>
+		<string>exec</string>
+		<string>--approve-for-me</string>
+		<string>-C</string>
+		<string>/Users/fayrushintagir/Developer/Github/Swift-graph-project</string>
+		<string>Работай по AGENTS.md и PLAN.md. Последовательно выполняй доступные незавершённые задачи, по одной. Для каждой проверь критерий, сохрани отчёт и сделай отдельный локальный коммит от настроенного пользователя. После коммита переходи к следующей, пока хватает лимита. Если требуется решение пользователя или доступ не получен, запиши блокер и заверши запуск. Если все задачи закрыты, заверши запуск.</string>
+	</array>
+	<key>StandardErrorPath</key>
+	<string>/Users/fayrushintagir/Library/Logs/SwiftGraph/daily.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/fayrushintagir/Library/Logs/SwiftGraph/daily.out.log</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>11</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/fayrushintagir/Developer/Github/Swift-graph-project</string>
+</dict>
+</plist>
