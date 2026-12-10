@@ -1,0 +1,50 @@
+// !$*UTF8*$!
+// project.pbxproj
+// Created by ufalltag on 2026-12-10.
+{
+archiveVersion = 1;
+classes = {};
+objectVersion = 56;
+objects = {
+000000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>";};
+000000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExamplesViewController.swift; sourceTree = "<group>";};
+000000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scenarios.swift; sourceTree = "<group>";};
+000000000000000000000004 = {isa = PBXGroup; children = (000000000000000000000001,000000000000000000000002,000000000000000000000003,); path = Sources; sourceTree = "<group>";};
+000000000000000000000005 = {isa = PBXBuildFile; fileRef = 000000000000000000000001;};
+000000000000000000000006 = {isa = PBXBuildFile; fileRef = 000000000000000000000002;};
+000000000000000000000007 = {isa = PBXBuildFile; fileRef = 000000000000000000000003;};
+000000000000000000000008 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000005,000000000000000000000006,000000000000000000000007,); runOnlyForDeploymentPostprocessing = 0;};
+000000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ControlFlow.app; sourceTree = BUILT_PRODUCTS_DIR;};
+00000000000000000000000A = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.swiftgraph.ControlFlow; GENERATE_INFOPLIST_FILE = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = "1,2";INFOPLIST_FILE = Info.plist; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES;};};
+00000000000000000000000B = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.swiftgraph.ControlFlow; GENERATE_INFOPLIST_FILE = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = "1,2";INFOPLIST_FILE = Info.plist; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES; SWIFT_OPTIMIZATION_LEVEL = "-O";};};
+00000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000000A,00000000000000000000000B,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+00000000000000000000000D = {isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000C; buildPhases = (000000000000000000000008,); buildRules = (); dependencies = (); name = ControlFlow; productName = ControlFlow; productReference = 000000000000000000000009; productType = "com.apple.product-type.application";};
+00000000000000000000000E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenariosTests.swift; sourceTree = "<group>";};
+00000000000000000000000F = {isa = PBXGroup; children = (00000000000000000000000E,); path = Tests; sourceTree = "<group>";};
+000000000000000000000010 = {isa = PBXBuildFile; fileRef = 00000000000000000000000E;};
+000000000000000000000011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000010,); runOnlyForDeploymentPostprocessing = 0;};
+000000000000000000000012 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ControlFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+000000000000000000000013 = {isa = PBXTargetDependency; target = 00000000000000000000000D;};
+000000000000000000000014 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.swiftgraph.ControlFlowTests; GENERATE_INFOPLIST_FILE = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = "1,2";TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ControlFlow.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ControlFlow"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES;};};
+000000000000000000000015 = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.swiftgraph.ControlFlowTests; GENERATE_INFOPLIST_FILE = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = "1,2";TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ControlFlow.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ControlFlow"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_OPTIMIZATION_LEVEL = "-O";};};
+000000000000000000000016 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000014,000000000000000000000015,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+000000000000000000000017 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000016; buildPhases = (000000000000000000000011,); buildRules = (); dependencies = (000000000000000000000013,); name = ControlFlowTests; productName = ControlFlowTests; productReference = 000000000000000000000012; productType = "com.apple.product-type.bundle.unit-test";};
+000000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventTests.swift; sourceTree = "<group>";};
+000000000000000000000019 = {isa = PBXGroup; children = (000000000000000000000018,); path = UITests; sourceTree = "<group>";};
+00000000000000000000001A = {isa = PBXBuildFile; fileRef = 000000000000000000000018;};
+00000000000000000000001B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000001A,); runOnlyForDeploymentPostprocessing = 0;};
+00000000000000000000001C = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ControlFlowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+00000000000000000000001D = {isa = PBXTargetDependency; target = 00000000000000000000000D;};
+00000000000000000000001E = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.swiftgraph.ControlFlowUITests; GENERATE_INFOPLIST_FILE = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = "1,2";TEST_TARGET_NAME = ControlFlow; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES;};};
+00000000000000000000001F = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.swiftgraph.ControlFlowUITests; GENERATE_INFOPLIST_FILE = YES; CODE_SIGN_STYLE = Automatic; TARGETED_DEVICE_FAMILY = "1,2";TEST_TARGET_NAME = ControlFlow; SWIFT_OPTIMIZATION_LEVEL = "-O";};};
+000000000000000000000020 = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000001E,00000000000000000000001F,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+000000000000000000000021 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000020; buildPhases = (00000000000000000000001B,); buildRules = (); dependencies = (00000000000000000000001D,); name = ControlFlowUITests; productName = ControlFlowUITests; productReference = 00000000000000000000001C; productType = "com.apple.product-type.bundle.ui-testing";};
+000000000000000000000022 = {isa = PBXGroup; children = (000000000000000000000009,000000000000000000000012,00000000000000000000001C,); path = Products; sourceTree = "<group>";};
+000000000000000000000023 = {isa = PBXGroup; children = (000000000000000000000004,00000000000000000000000F,000000000000000000000019,000000000000000000000022,); sourceTree = "<group>";};
+000000000000000000000024 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; SWIFT_STRICT_CONCURRENCY = complete; DEBUG_INFORMATION_FORMAT = dwarf; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES;};};
+000000000000000000000025 = {isa = XCBuildConfiguration; name = Release; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; SWIFT_STRICT_CONCURRENCY = complete; DEBUG_INFORMATION_FORMAT = dwarf; SWIFT_OPTIMIZATION_LEVEL = "-O";};};
+000000000000000000000026 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000024,000000000000000000000025,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+000000000000000000000027 = {isa = PBXProject; attributes = {LastUpgradeCheck = 2720;}; buildConfigurationList = 000000000000000000000026; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = 000000000000000000000023; productRefGroup = 000000000000000000000022; projectDirPath = ""; projectRoot = ""; targets = (00000000000000000000000D,000000000000000000000017,000000000000000000000021,);};
+};
+rootObject = 000000000000000000000027;
+}
