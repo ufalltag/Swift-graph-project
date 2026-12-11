@@ -45,6 +45,21 @@ private func analyze(arguments: [String]) -> AnalysisResult {
     }
 }
 
+if CommandLine.arguments.dropFirst().first == "symbols" {
+    let paths = CommandLine.arguments.dropFirst(2)
+    guard (1...2).contains(paths.count), let file = paths.first else {
+        fputs("Usage: swift-graph-cli symbols FILE [INDEX_STORE]\n", stderr)
+        exit(EXIT_FAILURE)
+    }
+    do {
+        try extractSymbols(filePath: file, store: paths.dropFirst().first)
+        exit(EXIT_SUCCESS)
+    } catch {
+        fputs("\(error)\n", stderr)
+        exit(EXIT_FAILURE)
+    }
+}
+
 private let result = analyze(arguments: CommandLine.arguments)
 let encoder = JSONEncoder()
 do {

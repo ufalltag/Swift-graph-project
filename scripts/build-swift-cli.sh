@@ -16,9 +16,10 @@ output_dir="$repo_dir/app/src-tauri/binaries"
 mkdir -p "$output_dir"
 cd "$repo_dir"
 
-swiftc \
-  -module-cache-path DerivedData/swift-cli-module-cache \
-  -I "$swift_host_dir" -L "$swift_host_dir" \
-  -Xlinker -rpath -Xlinker "$swift_host_dir" \
-  swift-cli/Sources/main.swift \
-  -o "app/src-tauri/binaries/swift-graph-cli-$target_triple"
+build_cli() {
+  swift build --package-path swift-cli --scratch-path DerivedData/swift-cli-build \
+    -Xswiftc -I -Xswiftc "$swift_host_dir" \
+    -Xlinker -rpath -Xlinker "$swift_host_dir/../.." -Xlinker -L"$swift_host_dir" -Xlinker -rpath -Xlinker "$swift_host_dir" "$@"
+}
+build_cli
+cp "$(build_cli --show-bin-path)/swift-graph-cli" "$output_dir/swift-graph-cli-$target_triple"
