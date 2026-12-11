@@ -34,6 +34,13 @@ struct Argument {
     literal: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Branch {
+    kind: EvidenceKind,
+    start_byte: u64,
+    end_byte: u64,
+}
+
 #[derive(Deserialize, Default)]
 pub(super) struct Invocation {
     pub block: Option<i64>,
@@ -42,13 +49,52 @@ pub(super) struct Invocation {
     pub closures: Vec<external::ClosureArg>,
     base: Option<String>,
     binding: Option<String>,
-    pub branch: Option<String>,
+    branch: Option<String>,
+    #[serde(default)]
+    branches: Vec<Branch>,
     arguments: Vec<Argument>,
     #[serde(skip)]
     selector: Option<String>,
 }
 
 impl Invocation {
+    pub fn conditions(&self, site: &Location, text: &str) -> Result<Vec<Evidence>, Error> {
+        let mut conditions = Vec::new();
+        for branch in &self.branches {
+            let detail = text
+                .get(branch.start_byte as usize..branch.end_byte as usize)
+                .filter(|s| {
+                    !s.trim().is_empty()
+                        && branch.end_byte <= site.start_byte
+                        && matches!(
+                            branch.kind,
+                            EvidenceKind::IfTrue | EvidenceKind::IfFalse | EvidenceKind::SwitchCase
+                        )
+                })
+                .ok_or_else(|| Error::Invalid(site.file.clone()))?;
+            conditions.push(Evidence {
+                kind: branch.kind.clone(),
+                detail: detail.into(),
+                location: Location {
+                    start_byte: branch.start_byte,
+                    end_byte: branch.end_byte,
+                    ..site.clone()
+                },
+            });
+        }
+        // Older CLI streams only supplied a switch label without its range.
+        if conditions.is_empty() {
+            if let Some(label) = &self.branch {
+                conditions.push(Evidence {
+                    kind: EvidenceKind::SwitchCase,
+                    detail: label.clone(),
+                    location: site.clone(),
+                });
+            }
+        }
+        Ok(conditions)
+    }
+
     pub fn resolve_selector(&mut self, index: &HashMap<(Role, u64), Option<Symbol>>) {
         self.selector = self
             .arguments
@@ -74,6 +120,7 @@ struct Site {
     location: Location,
     api: String,
     invocation: Invocation,
+    conditions: Vec<Evidence>,
 }
 impl Site {
     fn evidence(&self) -> Vec<Evidence> {
@@ -82,13 +129,7 @@ impl Site {
             detail: self.api.clone(),
             location: self.location.clone(),
         }];
-        if let Some(branch) = &self.invocation.branch {
-            result.push(Evidence {
-                kind: EvidenceKind::Syntax,
-                detail: branch.clone(),
-                location: self.location.clone(),
-            });
-        }
+        result.extend_from_slice(&self.conditions);
         result
     }
 }
@@ -138,12 +179,14 @@ impl Events {
         location: &Location,
         api: &Symbol,
         invocation: Invocation,
+        conditions: Vec<Evidence>,
     ) {
         self.sites.push(Site {
             source: source.clone(),
             location: location.clone(),
             api: api.usr.clone(),
             invocation,
+            conditions,
         });
     }
     fn owner(&self, site: &Site) -> Option<&NodeId> {

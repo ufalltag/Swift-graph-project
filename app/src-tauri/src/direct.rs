@@ -292,7 +292,8 @@ impl Builder {
                     }
                     if let Some(api) = symbol.as_ref().filter(|s| events::recognized(&s.usr)) {
                         invocation.resolve_selector(&index);
-                        events.site(parent, &location, api, invocation);
+                        let conditions = invocation.conditions(&location, &text)?;
+                        events.site(parent, &location, api, invocation, conditions);
                         continue;
                     }
                     if kind == "sequenceExpr" {

@@ -12,7 +12,7 @@ use std::{collections::HashSet, io::BufRead};
 #[serde(transparent)]
 pub struct NodeId(pub String);
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Location {
     pub file: String,
@@ -90,6 +90,9 @@ pub enum EvidenceKind {
     CallbackArgument,
     Await,
     AfterAwait,
+    IfTrue,
+    IfFalse,
+    SwitchCase,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

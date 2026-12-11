@@ -5,6 +5,9 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+mod path;
+pub use path::{Candidate, PathStep, Reason};
+
 use crate::graph::{Graph, NodeId, NodeKind, Record, Target, TransitionKind};
 use std::collections::{HashMap, HashSet};
 

@@ -50,15 +50,28 @@ func invocationFacts(_ call: FunctionCallExprSyntax) -> [String: Any] {
         }
         return item
     }
-    var parent = call.parent
-    while let current = parent {
-        if let branch = current.as(SwitchCaseSyntax.self) {
-            result["branch"] = branch.label.trimmedDescription
-            break
-        }
-        if current.is(FunctionDeclSyntax.self) { break }
-        parent = current.parent
+    var branches: [[String: Any]] = []
+    func addBranch(_ kind: String, _ syntax: some SyntaxProtocol) {
+        branches.append(["kind": kind,
+                         "start_byte": syntax.positionAfterSkippingLeadingTrivia.utf8Offset,
+                         "end_byte": syntax.endPositionBeforeTrailingTrivia.utf8Offset])
     }
+    var child = Syntax(call)
+    while let parent = child.parent {
+        if parent.is(FunctionDeclSyntax.self) || parent.is(ClosureExprSyntax.self)
+            || parent.is(InitializerDeclSyntax.self) || parent.is(AccessorDeclSyntax.self) { break }
+        if let branch = parent.as(SwitchCaseSyntax.self), child.id == branch.statements.id {
+            addBranch("switch_case", branch.label)
+        } else if let branch = parent.as(IfExprSyntax.self) {
+            if child.id == branch.body.id {
+                addBranch("if_true", branch.conditions)
+            } else if child.id == branch.elseBody?.id {
+                addBranch("if_false", branch.conditions)
+            }
+        }
+        child = parent
+    }
+    if !branches.isEmpty { result["branches"] = Array(branches.reversed()) }
     return result
 }
 

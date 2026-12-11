@@ -361,3 +361,162 @@ fn scenarios_preserve_control_flow_branches_loop_and_shared_methods() {
         1
     );
 }
+
+#[test]
+#[ignore = "run sh scripts/check-events.sh with a rebuilt Swift CLI"]
+fn main_path_distinguishes_receiver_choice_from_conditional_execution() {
+    use swift_graph::scenario::Reason;
+
+    let (root, graph) = control_flow();
+    let traversal = Traversal::new(&graph);
+    let text = fs::read_to_string(root.join("Sources/Scenarios.swift")).unwrap();
+    let line = |loc: &Location| text[..loc.start_byte as usize].matches('\n').count() + 1;
+    let mut names = HashMap::new();
+    let mut declarations = HashMap::new();
+    for row in graph.records() {
+        if let Record::Node {
+            id,
+            name,
+            declaration,
+            ..
+        } = &row.payload
+        {
+            names.insert(id, name.as_str());
+            if let Some(loc) = declaration
+                .as_ref()
+                .filter(|l| l.file.ends_with("Scenarios.swift"))
+            {
+                declarations.insert(id, line(loc));
+            }
+        }
+    }
+    let scenarios: HashMap<_, _> = traversal.events().map(|s| (names[s.entry], s)).collect();
+    let mut actual = Vec::new();
+    for entry in [
+        "UIControl.touchUpInside",
+        "UITableViewDelegate.didSelectRowAt",
+    ] {
+        let path = scenarios[entry].main_path();
+        if entry == "UITableViewDelegate.didSelectRowAt" {
+            let reaches = |name: &str| {
+                path.iter()
+                    .find(|step| {
+                        step.preferred.iter().any(|c| {
+                        matches!(c.target, Target::Resolved { node } if names[node] == name)
+                    })
+                    })
+                    .unwrap()
+            };
+            let branch = reaches("branch(enabled:trace:)");
+            assert!(matches!(&branch.conditions[..], [e]
+                if matches!(e.kind, EvidenceKind::SwitchCase) && e.detail == "case 3:"));
+            for name in [
+                "completed(finished:trace:)",
+                "resumed(trace:)",
+                "didRefresh(_:)",
+            ] {
+                reaches(name);
+            }
+            assert!(path.iter().any(|step| step.preferred.iter().any(|c| {
+                matches!(
+                    c.edge,
+                    Record::Execution {
+                        kind: TransitionKind::LoopBack,
+                        ..
+                    }
+                )
+            })));
+        }
+        for step in path {
+            if !step.location.file.ends_with("Scenarios.swift") {
+                continue;
+            }
+            let site = line(step.location);
+            if !matches!(site, 39 | 49 | 66 | 71 | 73 | 75) {
+                continue;
+            }
+            assert!(step.alternatives.is_empty());
+            assert_eq!(step.ambiguous(), site == 49);
+            assert_eq!(step.preferred.len(), if site == 49 { 2 } else { 1 });
+            assert!(!step.explanation().is_empty());
+            let mut destinations = Vec::new();
+            for candidate in &step.preferred {
+                let Target::Resolved { node } = candidate.target else {
+                    panic!()
+                };
+                destinations.push(declarations[node]);
+                let Record::Execution {
+                    certainty,
+                    evidence,
+                    ..
+                } = candidate.edge
+                else {
+                    panic!()
+                };
+                assert_eq!(
+                    *certainty,
+                    if site == 49 {
+                        Certainty::Possible
+                    } else {
+                        Certainty::Established
+                    }
+                );
+                if matches!(site, 39 | 49 | 66) {
+                    let binding = evidence
+                        .iter()
+                        .find(|e| matches!(e.kind, EvidenceKind::ReceiverBinding))
+                        .unwrap();
+                    assert_eq!(
+                        line(&binding.location),
+                        match declarations[node] {
+                            28 if site == 39 => 38,
+                            28 => 47,
+                            32 => 45,
+                            59 => 65,
+                            _ => panic!(),
+                        }
+                    );
+                }
+                assert_eq!(
+                    candidate.reason,
+                    match site {
+                        39 | 66 => Reason::ExactReceiver,
+                        49 => Reason::PossibleReceiver,
+                        _ => Reason::Established,
+                    }
+                );
+            }
+            destinations.sort();
+            let condition = match &step.conditions[..] {
+                [] => None,
+                [e] => {
+                    assert_eq!(line(&e.location), 70);
+                    assert_eq!(e.detail, "enabled");
+                    Some(match e.kind {
+                        EvidenceKind::IfTrue => true,
+                        EvidenceKind::IfFalse => false,
+                        _ => panic!(),
+                    })
+                }
+                _ => panic!(),
+            };
+            println!(
+                "{site} -> {destinations:?}, enabled={condition:?}, {}",
+                step.explanation()
+            );
+            actual.push((site, destinations, condition));
+        }
+    }
+    actual.sort();
+    assert_eq!(
+        actual,
+        [
+            (39, vec![28], None),
+            (49, vec![28, 32], None),
+            (66, vec![59], None),
+            (71, vec![85], Some(true)),
+            (73, vec![86], Some(false)),
+            (75, vec![88], None),
+        ]
+    );
+}

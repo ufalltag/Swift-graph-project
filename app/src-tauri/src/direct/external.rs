@@ -125,14 +125,7 @@ impl<'a> Boundaries<'a> {
         call: &events::Invocation,
         text: &str,
     ) -> Result<Vec<Evidence>, Error> {
-        let mut evidence = Vec::new();
-        if let Some(branch) = &call.branch {
-            evidence.push(Evidence {
-                kind: EvidenceKind::Syntax,
-                detail: branch.clone(),
-                location: loc.clone(),
-            });
-        }
+        let mut evidence = call.conditions(loc, text)?;
         let block = call.block.map(|b| (source.clone(), b));
         if let Some(previous) = block
             .as_ref()
