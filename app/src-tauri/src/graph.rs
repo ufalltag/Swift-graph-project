@@ -56,6 +56,7 @@ pub enum TransitionKind {
     InvokeCallback,
     AsyncStart,
     EventDelivery,
+    PublishEvent,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]

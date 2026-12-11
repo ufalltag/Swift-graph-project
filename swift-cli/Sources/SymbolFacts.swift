@@ -40,6 +40,7 @@ private final class SyntaxFacts: SyntaxAnyVisitor {
     override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
         let name: String
         let anchor: AbsolutePosition
+        var invocation: [String: Any]?
         if let decl = node.as(VariableDeclSyntax.self), decl.bindingSpecifier.text == "let",
            decl.parent?.is(CodeBlockItemSyntax.self) == true {
             for binding in decl.bindings {
@@ -70,11 +71,19 @@ private final class SyntaxFacts: SyntaxAnyVisitor {
                 facts.append(["record": "receiver", "call_byte": token.positionAfterSkippingLeadingTrivia.utf8Offset,
                               "name": receiver.baseName.text, "block": blockOffset(node)])
             }
+            invocation = invocationFacts(call)
+            invocation?["block"] = blockOffset(node)
             name = token.text
             anchor = token.positionAfterSkippingLeadingTrivia
+        } else if let sequence = node.as(SequenceExprSyntax.self), let member = assignedMember(sequence) {
+            name = member.declName.baseName.text
+            anchor = member.declName.baseName.positionAfterSkippingLeadingTrivia
         } else if let ext = node.as(ExtensionDeclSyntax.self) {
             name = ext.extendedType.trimmedDescription
             anchor = ext.extendedType.positionAfterSkippingLeadingTrivia
+        } else if let deinitializer = node.as(DeinitializerDeclSyntax.self) {
+            name = "deinit"
+            anchor = deinitializer.deinitKeyword.positionAfterSkippingLeadingTrivia
         } else if let initializer = node.as(InitializerDeclSyntax.self) {
             name = "init"
             anchor = initializer.initKeyword.positionAfterSkippingLeadingTrivia
@@ -87,10 +96,12 @@ private final class SyntaxFacts: SyntaxAnyVisitor {
         } else {
             return .visitChildren
         }
-        facts.append(["record": "syntax", "kind": String(describing: node.kind), "name": name,
+        var fact: [String: Any] = ["record": "syntax", "kind": String(describing: node.kind), "name": name,
                       "anchor_byte": anchor.utf8Offset,
                       "start_byte": node.positionAfterSkippingLeadingTrivia.utf8Offset,
-                      "end_byte": node.endPositionBeforeTrailingTrivia.utf8Offset])
+                      "end_byte": node.endPositionBeforeTrailingTrivia.utf8Offset]
+        fact["invocation"] = invocation
+        facts.append(fact)
         return .visitChildren
     }
 }
@@ -135,6 +146,8 @@ private func indexFacts(file: URL, store: String?) throws -> [[String: Any]] {
         } else if occurrence.roles.contains(.reference),
                   [.struct, .class, .enum].contains(occurrence.symbol.kind) {
             role = "type_reference"
+        } else if occurrence.roles.contains(.reference), occurrence.symbol.kind == .instanceMethod {
+            role = "method_reference"
         } else {
             continue
         }

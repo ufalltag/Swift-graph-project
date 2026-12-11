@@ -19,7 +19,7 @@ UTF-8, один объект на строку, LF или CRLF; последня
 
 NodeId — строка; ссылки source/target указывают на существующие узлы, включая объявленные ниже. id и пара (module, identity) уникальны. Имена могут совпадать, например у перегрузок. Правила идентичности и совместного использования узлов сценариями заданы в ADR 0002.
 
-Виды узлов: module, folder, file, type, protocol, extension, method, closure, event, external_operation. Структура: contains, declares, depends_on, inherits, extends, conforms_to, overrides. Исполнение: call, register_callback, invoke_callback, async_start, event_delivery. Регистрация callback не означает его вызов.
+Виды узлов: module, folder, file, type, protocol, extension, method, closure, event, external_operation. Структура: contains, declares, depends_on, inherits, extends, conforms_to, overrides. Исполнение: call, register_callback, invoke_callback, async_start, publish_event, event_delivery. Регистрация callback не означает его вызов.
 
 Цель исполнения:
 
@@ -35,3 +35,5 @@ NodeId — строка; ссылки source/target указывают на су
 Снимок хранит узлы один раз, ссылки на них не создают копий. API Graph предоставляет только чтение после валидации. Модель сценария и правила обхода будут добавлены в эпике 5.
 
 Узел может содержать поле declaration формата location. Построитель прямых вызовов записывает в него полный диапазон объявления или замыкания. Ребро declares идёт от файла или лексического владельца к объявлению, extends от расширения к расширяемому типу. У call поле location охватывает выражение вызова. Store::call_source возвращает его текст, Store::call_line возвращает номер первой строки с единицы и её текст после проверки ревизии. См. [ADR 0008](adr/0008-direct-calls.md).
+
+Для внешних событий register_callback связывает регистрирующий метод с обработчиком. Вход event_delivery идёт от узла event к обработчику и имеет certainty possible. Для NotificationCenter установленный call ведёт к external_operation конкретного post, затем publish_event ведёт к подходящему event с certainty possible. Доставка может быть синхронной. Для этих связей external_implementation отражает участие фреймворка. [ADR 0010](adr/0010-event-sources.md) описывает основания и ограничения.

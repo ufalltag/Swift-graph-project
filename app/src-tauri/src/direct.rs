@@ -6,6 +6,7 @@
 //
 
 mod dispatch;
+mod events;
 
 use crate::{graph::*, store::revision};
 use serde::Deserialize;
@@ -63,6 +64,7 @@ enum Fact {
         start_byte: u64,
         end_byte: u64,
         anchor_byte: u64,
+        invocation: Option<events::Invocation>,
     },
     Index {
         module: String,
@@ -87,6 +89,7 @@ enum Fact {
 #[derive(Deserialize, Hash, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Role {
+    MethodReference,
     TypeReference,
     Definition,
     Call,
@@ -106,6 +109,7 @@ struct Symbol {
     dynamic: bool,
 }
 struct Call {
+    branch: Option<String>,
     bindings: Option<Vec<dispatch::Binding>>,
     source: NodeId,
     location: Location,
@@ -175,6 +179,7 @@ impl Builder {
         let starts: Vec<_> = std::iter::once(0)
             .chain(text.match_indices('\n').map(|(i, _)| i + 1))
             .collect();
+        let mut events = events::Events::default();
         let mut locals = dispatch::Locals::default();
         let mut index = HashMap::new();
         let mut syntax = Vec::new();
@@ -197,7 +202,7 @@ impl Builder {
                     utf8_column,
                     dynamic,
                     implicit,
-                } if module == input.module && !implicit => {
+                } if module == input.module && (!implicit || usr == events::DELEGATE) => {
                     let key = (role, offset(&text, &starts, line, utf8_column)?);
                     let symbol = Symbol { name, usr, dynamic };
                     index
@@ -215,6 +220,9 @@ impl Builder {
                     usr,
                     related,
                 } if module == input.module => {
+                    if matches!(kind, Relation::OverrideOf) {
+                        events.framework_method(&usr, &related);
+                    }
                     self.relations.push((kind, usr, related));
                 }
                 Fact::Syntax {
@@ -223,8 +231,9 @@ impl Builder {
                     start_byte,
                     end_byte,
                     anchor_byte,
+                    invocation,
                 } => {
-                    syntax.push((start_byte, end_byte, anchor_byte, kind, name));
+                    syntax.push((start_byte, end_byte, anchor_byte, kind, name, invocation));
                 }
                 Fact::Diagnostic { message } => diagnostic = message,
                 _ => {}
@@ -239,7 +248,7 @@ impl Builder {
         );
         syntax.sort_by_key(|s| (s.0, std::cmp::Reverse(s.1)));
         let mut scopes: Vec<(u64, NodeId)> = vec![(u64::MAX, file_id)];
-        for (start_byte, end_byte, anchor, kind, name) in syntax {
+        for (start_byte, end_byte, anchor, kind, name, invocation) in syntax {
             let span = text
                 .get(start_byte as usize..end_byte as usize)
                 .filter(|_| (start_byte..end_byte).contains(&anchor))
@@ -263,15 +272,33 @@ impl Builder {
                 }
                 "protocolDecl" => NodeKind::Protocol,
                 "extensionDecl" => NodeKind::Extension,
-                "functionDecl" | "initializerDecl" => NodeKind::Method,
+                "functionDecl" | "initializerDecl" | "deinitializerDecl" => NodeKind::Method,
                 "closureExpr" => NodeKind::Closure,
-                "functionCallExpr" => {
+                "functionCallExpr" | "sequenceExpr" => {
+                    let symbol = index.remove(&(Role::Call, anchor)).flatten();
+                    let mut invocation = invocation.unwrap_or_default();
+                    if symbol
+                        .as_ref()
+                        .is_some_and(|s| s.usr == events::NOTIFICATION_NAME)
+                    {
+                        events.name(parent, &location, &invocation);
+                    }
+                    if let Some(api) = symbol.as_ref().filter(|s| events::recognized(&s.usr)) {
+                        invocation.resolve_selector(&index);
+                        events.site(parent, &location, api, invocation);
+                        continue;
+                    }
+                    if kind == "sequenceExpr" {
+                        continue;
+                    }
+
                     self.calls.push(Call {
                         bindings: locals.bindings(anchor, &location, &text, &index),
                         source: parent.clone(),
                         location,
                         reference: span.into(),
-                        symbol: index.remove(&(Role::Call, anchor)).flatten(),
+                        symbol,
+                        branch: invocation.branch,
                         reason: diagnostic.clone(),
                     });
                     continue;
@@ -283,7 +310,18 @@ impl Builder {
                 Some(d) => (d.usr.clone(), d.name.clone()),
                 None => (format!("syntax:{file}:{revision}:{start_byte}"), name),
             };
-            let id = self.node(&input.target, identity, name, node_kind, Some(location));
+            let id = self.node(
+                &input.target,
+                identity,
+                name,
+                node_kind,
+                Some(location.clone()),
+            );
+            if self.methods.contains(&id) {
+                if let Some(def) = &definition {
+                    events.method(parent, &id, &def.usr, &location);
+                }
+            }
             if let Some(def) = definition {
                 self.definitions
                     .entry(def.usr)
@@ -297,6 +335,7 @@ impl Builder {
             });
             scopes.push((end_byte, id));
         }
+        events.emit(self, &input.target);
         Ok(())
     }
 
@@ -371,6 +410,13 @@ impl Builder {
                 detail: call.reference.clone(),
                 location: call.location.clone(),
             }];
+            if let Some(branch) = &call.branch {
+                evidence.push(Evidence {
+                    kind: EvidenceKind::Syntax,
+                    detail: branch.clone(),
+                    location: call.location.clone(),
+                });
+            }
             let mut resolved = None;
             let mut reason = call.reason.clone();
             if let Some(s) = &call.symbol {
