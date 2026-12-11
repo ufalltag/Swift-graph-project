@@ -8,4 +8,5 @@
 pub mod graph;
 pub mod store;
 
+pub mod workspace;
 pub mod xcode;

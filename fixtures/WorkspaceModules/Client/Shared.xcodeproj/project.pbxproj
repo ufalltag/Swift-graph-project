@@ -1,0 +1,17 @@
+// !$*UTF8*$!
+//
+//  project.pbxproj
+//  Swift Graph
+//
+//  Created by Fayrushin Tagir on 2026-12-11.
+//
+{ archiveVersion = 1; objectVersion = 56; classes = {}; objects = {
+ROOT = { isa = PBXProject; mainGroup = GROUP; targets = (TARGET,); buildConfigurationList = CONFIGS; compatibilityVersion = "Xcode 14.0"; };
+GROUP = { isa = PBXGroup; children = (FILE,); sourceTree = "<group>"; };
+FILE = { isa = PBXFileReference; path = Code.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
+BUILD = { isa = PBXBuildFile; fileRef = FILE; };
+PHASE = { isa = PBXSourcesBuildPhase; files = (BUILD,); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+TARGET = { isa = PBXNativeTarget; name = Shared; productName = ClientModule; productType = "com.apple.product-type.library.static"; buildPhases = (PHASE,); dependencies = (); buildConfigurationList = CONFIGS; };
+CONFIGS = { isa = XCConfigurationList; buildConfigurations = (DEBUG,); defaultConfigurationName = Debug; defaultConfigurationIsVisible = 0; };
+DEBUG = { isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_NAME = ClientModule; PRODUCT_ClientModule_NAME = ClientModule; SDKROOT = macosx; SWIFT_VERSION = 5.0; }; };
+}; rootObject = ROOT; }

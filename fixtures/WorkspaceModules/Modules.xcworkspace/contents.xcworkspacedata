@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  contents.xcworkspacedata
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-11.
+-->
+<Workspace version="1.0">
+  <Group location="group:Client" name="Client">
+    <FileRef location="group:Shared.xcodeproj"/>
+  </Group>
+  <FileRef location="container:Service/Shared.xcodeproj"/>
+</Workspace>
