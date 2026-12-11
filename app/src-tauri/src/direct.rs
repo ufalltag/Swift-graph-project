@@ -5,6 +5,8 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+mod dispatch;
+
 use crate::{graph::*, store::revision};
 use serde::Deserialize;
 use std::{
@@ -44,7 +46,13 @@ struct Payload {
     file: String,
     revision: String,
     #[serde(flatten)]
-    fact: Fact,
+    fact: ObservationOrFact,
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ObservationOrFact {
+    Fact(Fact),
+    Observation(dispatch::Observation),
 }
 #[derive(Deserialize)]
 #[serde(tag = "record", rename_all = "snake_case")]
@@ -79,6 +87,7 @@ enum Fact {
 #[derive(Deserialize, Hash, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Role {
+    TypeReference,
     Definition,
     Call,
 }
@@ -87,6 +96,7 @@ enum Role {
 enum Relation {
     ExtendedBy,
     BaseOf,
+    OverrideOf,
 }
 
 #[derive(PartialEq)]
@@ -96,6 +106,7 @@ struct Symbol {
     dynamic: bool,
 }
 struct Call {
+    bindings: Option<Vec<dispatch::Binding>>,
     source: NodeId,
     location: Location,
     reference: String,
@@ -164,11 +175,19 @@ impl Builder {
         let starts: Vec<_> = std::iter::once(0)
             .chain(text.match_indices('\n').map(|(i, _)| i + 1))
             .collect();
+        let mut locals = dispatch::Locals::default();
         let mut index = HashMap::new();
         let mut syntax = Vec::new();
         let mut diagnostic = "Нет однозначной записи вызова в индексе".to_owned();
         for row in rows {
-            match row.payload.fact {
+            let fact = match row.payload.fact {
+                ObservationOrFact::Observation(o) => {
+                    locals.add(o);
+                    continue;
+                }
+                ObservationOrFact::Fact(f) => f,
+            };
+            match fact {
                 Fact::Index {
                     module,
                     role,
@@ -248,6 +267,7 @@ impl Builder {
                 "closureExpr" => NodeKind::Closure,
                 "functionCallExpr" => {
                     self.calls.push(Call {
+                        bindings: locals.bindings(anchor, &location, &text, &index),
                         source: parent.clone(),
                         location,
                         reference: span.into(),
@@ -308,11 +328,18 @@ impl Builder {
 
     fn finish(mut self) -> Result<Graph, Error> {
         let lookup = |usr: &str| self.definitions.get(usr).and_then(Option::as_ref);
-        for (relation, usr, related) in self.relations {
+        let mut overrides = Vec::new();
+        for (relation, usr, related) in std::mem::take(&mut self.relations) {
             let (Some(target), Some(source)) = (lookup(&usr), lookup(&related)) else {
                 continue;
             };
             let kind = match relation {
+                Relation::OverrideOf => {
+                    if self.methods.contains(source) && self.methods.contains(target) {
+                        overrides.push((source.clone(), target.clone()));
+                    }
+                    continue;
+                }
                 Relation::ExtendedBy => StructuralKind::Extends,
                 Relation::BaseOf
                     if self.protocols.contains(target) && !self.protocols.contains(source) =>
@@ -327,34 +354,51 @@ impl Builder {
                 kind,
             });
         }
-        for Call {
-            source,
-            location,
-            reference,
-            symbol,
-            mut reason,
-        } in self.calls
-        {
+        let mut dispatch = dispatch::Dispatch::new(&self.records);
+        for (source, target) in overrides {
+            dispatch.register(&target, &source);
+            if !dispatch.requirement(&target, &self.protocols) {
+                self.records.push(Record::Structural {
+                    source,
+                    target,
+                    kind: StructuralKind::Overrides,
+                });
+            }
+        }
+        for call in std::mem::take(&mut self.calls) {
             let mut evidence = vec![Evidence {
                 kind: EvidenceKind::Syntax,
-                detail: reference.clone(),
-                location: location.clone(),
+                detail: call.reference.clone(),
+                location: call.location.clone(),
             }];
-            let resolved = symbol.and_then(|s| {
+            let mut resolved = None;
+            let mut reason = call.reason.clone();
+            if let Some(s) = &call.symbol {
                 evidence.push(Evidence {
                     kind: EvidenceKind::Index,
                     detail: format!("call USR {}", s.usr),
-                    location: location.clone(),
+                    location: call.location.clone(),
                 });
+                let method = lookup(&s.usr).filter(|id| self.methods.contains(*id));
                 if s.dynamic {
+                    if let Some(edges) =
+                        method.and_then(|base| dispatch.resolve(base, &call, &evidence, &self))
+                    {
+                        self.records.extend(edges);
+                        continue;
+                    }
                     reason = "Динамическая диспетчеризация".into();
-                    return None;
+                } else {
+                    reason = "Нет единственного объявления с этим USR в снимке".into();
+                    resolved = method.cloned();
                 }
-                reason = "Нет единственного объявления с этим USR в снимке".into();
-                lookup(&s.usr)
-                    .filter(|id| self.methods.contains(*id))
-                    .cloned()
-            });
+            }
+            let Call {
+                source,
+                location,
+                reference,
+                ..
+            } = call;
             let (target, certainty) = match resolved {
                 Some(node) => (Target::Resolved { node }, Certainty::Established),
                 None => (

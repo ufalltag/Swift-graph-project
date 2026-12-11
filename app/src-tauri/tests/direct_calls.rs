@@ -116,6 +116,7 @@ fn indexed_declarations_and_calls_survive_storage() {
     }
     let mut structure = Vec::new();
     let mut direct = Vec::new();
+    let mut possible = Vec::new();
     let mut unresolved = Vec::new();
     for (id, (src, kind, module, name)) in &nodes {
         for edge in store.edges(snapshot, id, Direction::Outgoing).unwrap() {
@@ -148,6 +149,24 @@ fn indexed_declarations_and_calls_survive_storage() {
                         "{name}@{src} {}:{} {call} -> {dest_name}@{dst}",
                         location.file,
                         line(&location)
+                    ));
+                }
+                Record::Execution {
+                    target: Target::Resolved { node },
+                    certainty: Certainty::Possible,
+                    evidence,
+                    ..
+                } => {
+                    assert!(evidence
+                        .iter()
+                        .any(|e| matches!(e.kind, EvidenceKind::ProtocolConformance)));
+                    assert!(!evidence
+                        .iter()
+                        .any(|e| matches!(e.kind, EvidenceKind::ReceiverBinding)));
+                    possible.push((
+                        *src,
+                        store.call_source(snapshot, edge.id).unwrap(),
+                        nodes[&node].0,
                     ));
                 }
                 Record::Execution {
@@ -188,12 +207,6 @@ fn indexed_declarations_and_calls_survive_storage() {
             "{}@12 Overloads.swift:12 format($0) -> format(_:)@9"
         ]
     );
-    assert_eq!(
-        unresolved,
-        [
-            "String(value)",
-            "[1, 2].map { format($0) }",
-            "item.render()"
-        ]
-    );
+    assert_eq!(possible, [(21, "item.render()".to_owned(), 17)]);
+    assert_eq!(unresolved, ["String(value)", "[1, 2].map { format($0) }"]);
 }

@@ -11,14 +11,65 @@ import IndexStoreDB
 import SwiftParser
 import SwiftSyntax
 
+private func blockOffset(_ node: Syntax) -> Int {
+    var parent = node.parent
+    while let current = parent {
+        if current.is(CodeBlockItemListSyntax.self) {
+            return current.positionAfterSkippingLeadingTrivia.utf8Offset
+        }
+        parent = current.parent
+    }
+    return -1
+}
+
+private func assignment(_ body: CodeBlockSyntax) -> (name: String, range: [String: Int])? {
+    guard body.statements.count == 1,
+          let sequence = body.statements.first?.item.as(SequenceExprSyntax.self) else { return nil }
+    let parts = Array(sequence.elements)
+    guard parts.count == 3, let lhs = parts[0].as(DeclReferenceExprSyntax.self),
+          parts[1].is(AssignmentExprSyntax.self), let rhs = parts[2].as(FunctionCallExprSyntax.self),
+          let token = rhs.calledExpression.lastToken(viewMode: .sourceAccurate) else { return nil }
+    return (lhs.baseName.text, ["start_byte": sequence.positionAfterSkippingLeadingTrivia.utf8Offset,
+                                "end_byte": sequence.endPositionBeforeTrailingTrivia.utf8Offset,
+                                "value_byte": token.positionAfterSkippingLeadingTrivia.utf8Offset])
+}
+
 private final class SyntaxFacts: SyntaxAnyVisitor {
     var facts: [[String: Any]] = []
 
     override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
         let name: String
         let anchor: AbsolutePosition
+        if let decl = node.as(VariableDeclSyntax.self), decl.bindingSpecifier.text == "let",
+           decl.parent?.is(CodeBlockItemSyntax.self) == true {
+            for binding in decl.bindings {
+                guard let identifier = binding.pattern.as(IdentifierPatternSyntax.self) else { continue }
+                var fact: [String: Any] = ["record": "local", "block": blockOffset(node),
+                                           "name": identifier.identifier.text,
+                                           "start_byte": node.positionAfterSkippingLeadingTrivia.utf8Offset,
+                                           "end_byte": node.endPositionBeforeTrailingTrivia.utf8Offset,
+                                           "initialized": binding.initializer != nil]
+                if let value = binding.initializer?.value.as(FunctionCallExprSyntax.self) {
+                    fact["value_byte"] = value.calledExpression.lastToken(viewMode: .sourceAccurate)?.positionAfterSkippingLeadingTrivia.utf8Offset
+                }
+                facts.append(fact)
+            }
+        }
+        if let branch = node.as(IfExprSyntax.self),
+           let other = branch.elseBody?.as(CodeBlockSyntax.self),
+           let yes = assignment(branch.body), let no = assignment(other),
+           yes.name == no.name {
+            facts.append(["record": "choice", "block": blockOffset(node), "name": yes.name,
+                          "condition": branch.conditions.trimmedDescription,
+                          "alternatives": [yes.range, no.range]])
+        }
         if let call = node.as(FunctionCallExprSyntax.self),
            let token = call.calledExpression.lastToken(viewMode: .sourceAccurate) {
+            if let member = call.calledExpression.as(MemberAccessExprSyntax.self),
+               let receiver = member.base?.as(DeclReferenceExprSyntax.self) {
+                facts.append(["record": "receiver", "call_byte": token.positionAfterSkippingLeadingTrivia.utf8Offset,
+                              "name": receiver.baseName.text, "block": blockOffset(node)])
+            }
             name = token.text
             anchor = token.positionAfterSkippingLeadingTrivia
         } else if let ext = node.as(ExtensionDeclSyntax.self) {
@@ -71,11 +122,19 @@ private func indexFacts(file: URL, store: String?) throws -> [[String: Any]] {
                           "kind": relation.roles.contains(.extendedBy) ? "extended_by" : "base_of",
                           "usr": occurrence.symbol.usr, "related": relation.symbol.usr])
         }
+        for relation in occurrence.relations where relation.roles.contains(.overrideOf) {
+            facts.append(["record": "relation", "module": occurrence.location.moduleName,
+                          "kind": "override_of", "usr": relation.symbol.usr,
+                          "related": occurrence.symbol.usr])
+        }
         let role: String
         if occurrence.roles.contains(.definition) {
             role = "definition"
         } else if occurrence.roles.contains(.call) {
             role = "call"
+        } else if occurrence.roles.contains(.reference),
+                  [.struct, .class, .enum].contains(occurrence.symbol.kind) {
+            role = "type_reference"
         } else {
             continue
         }
