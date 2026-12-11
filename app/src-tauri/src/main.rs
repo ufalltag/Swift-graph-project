@@ -1,0 +1,56 @@
+//
+//  main.rs
+//  Swift Graph
+//
+//  Created by Fayrushin Tagir on 2026-12-11.
+//
+
+use serde::{Deserialize, Serialize};
+use tauri::Manager;
+use tauri_plugin_shell::ShellExt;
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AnalysisResult {
+    version: u8,
+    method_name: Option<String>,
+    diagnostic: Option<String>,
+}
+
+#[tauri::command]
+async fn analyze_sample(app: tauri::AppHandle) -> Result<AnalysisResult, String> {
+    let sample = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("samples/BridgeSample.swift");
+    let sidecar = app
+        .shell()
+        .sidecar("swift-graph-cli")
+        .map_err(|error| error.to_string())?;
+    let output = sidecar
+        .arg(sample.to_string_lossy().as_ref())
+        .output()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let result: AnalysisResult = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("Некорректный ответ Swift CLI: {error}"))?;
+    if result.version != 1 {
+        return Err(format!(
+            "Неизвестная версия ответа Swift CLI: {}",
+            result.version
+        ));
+    }
+    Ok(result)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .invoke_handler(tauri::generate_handler![analyze_sample])
+        .run(tauri::generate_context!())
+        .expect("Не удалось запустить Swift Graph");
+}

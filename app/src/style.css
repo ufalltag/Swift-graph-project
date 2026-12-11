@@ -1,0 +1,16 @@
+/*
+ *  style.css
+ *  Swift Graph
+ *
+ *  Created by Fayrushin Tagir on 2026-12-11.
+ */
+
+:root { font-family: -apple-system, BlinkMacSystemFont, sans-serif; color-scheme: light dark; }
+body { margin: 0; }
+main { max-width: 34rem; margin: 4rem auto; padding: 0 1.5rem; }
+h1 { font-size: 1.8rem; margin: 0 0 0.75rem; }
+p { color: color-mix(in srgb, currentColor 70%, transparent); }
+button { font: inherit; padding: 0.65rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+button:disabled { cursor: progress; opacity: 0.6; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+output { display: block; min-height: 1.5rem; margin-top: 1.5rem; }

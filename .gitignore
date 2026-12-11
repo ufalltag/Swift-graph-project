@@ -11,6 +11,10 @@
 # Rust / Cargo
 target/
 **/*.rs.bk
+/app/node_modules/
+/app/dist/
+/app/src-tauri/binaries/
+/app/src-tauri/gen/
 
 # Swift Package Manager
 .build/
