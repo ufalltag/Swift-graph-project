@@ -1,0 +1,84 @@
+{
+  "name" : "GekoModules",
+  "path" : "/GekoModules",
+  "projects" : {
+    "/GekoModules" : {
+      "isExternal" : false,
+      "name" : "GekoModules",
+      "path" : "/GekoModules",
+      "schemes" : [
+
+      ],
+      "targets" : [
+        {
+          "dependencies" : [
+            {
+              "target" : {
+                "name" : "Model",
+                "status" : "required"
+              }
+            },
+            {
+              "project" : {
+                "path" : "/GekoModules/Formatting",
+                "status" : "required",
+                "target" : "Formatting"
+              }
+            }
+          ],
+          "name" : "Feature",
+          "product" : "framework",
+          "resources" : [
+
+          ],
+          "sources" : [
+            "/GekoModules/Feature/Label.swift"
+          ]
+        },
+        {
+          "dependencies" : [
+
+          ],
+          "name" : "Model",
+          "product" : "framework",
+          "resources" : [
+
+          ],
+          "sources" : [
+            "/GekoModules/Model/Count.swift"
+          ]
+        }
+      ]
+    },
+    "/GekoModules/Formatting" : {
+      "isExternal" : true,
+      "name" : "Formatting",
+      "path" : "/GekoModules/Formatting",
+      "schemes" : [
+
+      ],
+      "targets" : [
+        {
+          "dependencies" : [
+
+          ],
+          "name" : "Formatting",
+          "product" : "staticFramework",
+          "resources" : [
+
+          ],
+          "sources" : [
+            "/GekoModules/Formatting/Sources/Formatting/Format.swift"
+          ]
+        }
+      ]
+    }
+  },
+  "workspace" : {
+    "name" : "GekoModules",
+    "path" : "/GekoModules",
+    "schemes" : [
+
+    ]
+  }
+}

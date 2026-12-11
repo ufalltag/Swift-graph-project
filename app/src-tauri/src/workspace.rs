@@ -17,8 +17,8 @@ pub struct Workspace {
     pub path: PathBuf,
     pub projects: Vec<Project>,
 }
-/// A target's display name is deliberately excluded from its identity.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// Project-scoped key: PBX ID for Xcode, target name for Geko graph exports.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct TargetId {
     pub project: PathBuf,
     pub target: String,
