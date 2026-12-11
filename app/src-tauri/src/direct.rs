@@ -7,6 +7,7 @@
 
 mod dispatch;
 mod events;
+mod external;
 
 use crate::{graph::*, store::revision};
 use serde::Deserialize;
@@ -109,7 +110,7 @@ struct Symbol {
     dynamic: bool,
 }
 struct Call {
-    branch: Option<String>,
+    context: Vec<Evidence>,
     bindings: Option<Vec<dispatch::Binding>>,
     source: NodeId,
     location: Location,
@@ -179,6 +180,7 @@ impl Builder {
         let starts: Vec<_> = std::iter::once(0)
             .chain(text.match_indices('\n').map(|(i, _)| i + 1))
             .collect();
+        let mut boundaries = external::Boundaries::new(&input.target);
         let mut events = events::Events::default();
         let mut locals = dispatch::Locals::default();
         let mut index = HashMap::new();
@@ -245,6 +247,7 @@ impl Builder {
             file.clone(),
             NodeKind::File,
             None,
+            None,
         );
         syntax.sort_by_key(|s| (s.0, std::cmp::Reverse(s.1)));
         let mut scopes: Vec<(u64, NodeId)> = vec![(u64::MAX, file_id)];
@@ -292,13 +295,18 @@ impl Builder {
                         continue;
                     }
 
+                    let context = boundaries.context(parent, &location, &invocation, &text)?;
+                    if let Some(api) = symbol.as_ref().and_then(|s| external::contract(&s.usr)) {
+                        boundaries.register(self, parent, &location, api, invocation, context);
+                        continue;
+                    }
                     self.calls.push(Call {
                         bindings: locals.bindings(anchor, &location, &text, &index),
                         source: parent.clone(),
                         location,
                         reference: span.into(),
                         symbol,
-                        branch: invocation.branch,
+                        context,
                         reason: diagnostic.clone(),
                     });
                     continue;
@@ -316,7 +324,11 @@ impl Builder {
                 name,
                 node_kind,
                 Some(location.clone()),
+                None,
             );
+            if kind == "closureExpr" {
+                boundaries.closure(self, parent, &id, &location);
+            }
             if self.methods.contains(&id) {
                 if let Some(def) = &definition {
                     events.method(parent, &id, &def.usr, &location);
@@ -346,6 +358,7 @@ impl Builder {
         name: String,
         kind: NodeKind,
         declaration: Option<Location>,
+        api: Option<ApiDescription>,
     ) -> NodeId {
         let id = NodeId(format!("n{}", self.records.len()));
         if matches!(kind, NodeKind::Protocol) {
@@ -361,6 +374,7 @@ impl Builder {
             name,
             kind,
             declaration,
+            api,
         });
         id
     }
@@ -404,19 +418,13 @@ impl Builder {
                 });
             }
         }
-        for call in std::mem::take(&mut self.calls) {
+        for mut call in std::mem::take(&mut self.calls) {
             let mut evidence = vec![Evidence {
                 kind: EvidenceKind::Syntax,
                 detail: call.reference.clone(),
                 location: call.location.clone(),
             }];
-            if let Some(branch) = &call.branch {
-                evidence.push(Evidence {
-                    kind: EvidenceKind::Syntax,
-                    detail: branch.clone(),
-                    location: call.location.clone(),
-                });
-            }
+            evidence.append(&mut call.context);
             let mut resolved = None;
             let mut reason = call.reason.clone();
             if let Some(s) = &call.symbol {

@@ -23,5 +23,13 @@ xcrun swiftc -typecheck -module-name EventFilters \
     -target "$(uname -m)-apple-ios17.0-simulator" \
     -module-cache-path DerivedData/swift-cli-module-cache -index-store-path "$out/filters" fixtures/EventFilters.swift
 "$cli" symbols fixtures/EventFilters.swift "$out/filters" > "$out/filters.jsonl"
-EVENT_FACTS="$out" cargo test --manifest-path app/src-tauri/Cargo.toml \
-    --locked --test events -- --include-ignored --nocapture
+xcrun swiftc -typecheck -module-name CallbackSites \
+    -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+    -target "$(uname -m)-apple-ios17.0-simulator" \
+    -module-cache-path DerivedData/swift-cli-module-cache -index-store-path "$out/callbacks" fixtures/CallbackSites.swift
+"$cli" symbols fixtures/CallbackSites.swift "$out/callbacks" > "$out/callbacks.jsonl"
+export EVENT_FACTS="$out"
+export SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+export SIMULATOR_VERSION="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+cargo test --manifest-path app/src-tauri/Cargo.toml \
+    --locked --test events --test async_boundaries -- --include-ignored --nocapture

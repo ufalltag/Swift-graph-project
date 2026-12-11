@@ -10,13 +10,14 @@ use super::*;
 const APPEAR: &str = "c:objc(cs)UIViewController(im)viewDidAppear:";
 const SELECT: &str = "c:objc(pl)UITableViewDelegate(im)tableView:didSelectRowAtIndexPath:";
 pub(super) const DELEGATE: &str = "c:objc(cs)UITableView(im)setDelegate:";
-const BUTTON: &str = "c:objc(cs)UIControl(im)addTarget:action:forControlEvents:";
-const GESTURE: &str = "c:objc(cs)UIGestureRecognizer(im)initWithTarget:action:";
-const ATTACH: &str = "c:objc(cs)UIView(im)addGestureRecognizer:";
-const OBSERVE: &str = "c:objc(cs)NSNotificationCenter(im)addObserver:selector:name:object:";
+pub(super) const BUTTON: &str = "c:objc(cs)UIControl(im)addTarget:action:forControlEvents:";
+pub(super) const GESTURE: &str = "c:objc(cs)UIGestureRecognizer(im)initWithTarget:action:";
+pub(super) const ATTACH: &str = "c:objc(cs)UIView(im)addGestureRecognizer:";
+pub(super) const OBSERVE: &str =
+    "c:objc(cs)NSNotificationCenter(im)addObserver:selector:name:object:";
 pub(super) const NOTIFICATION_NAME: &str = "s:So18NSNotificationNameayABSScfc";
-const REMOVE: &str = "c:objc(cs)NSNotificationCenter(im)removeObserver:";
-const POST: &str = "c:objc(cs)NSNotificationCenter(im)postNotificationName:object:";
+pub(super) const REMOVE: &str = "c:objc(cs)NSNotificationCenter(im)removeObserver:";
+pub(super) const POST: &str = "c:objc(cs)NSNotificationCenter(im)postNotificationName:object:";
 
 pub(super) fn recognized(usr: &str) -> bool {
     matches!(
@@ -35,7 +36,10 @@ struct Argument {
 
 #[derive(Deserialize, Default)]
 pub(super) struct Invocation {
-    block: Option<i64>,
+    pub block: Option<i64>,
+    pub await_byte: Option<u64>,
+    #[serde(default)]
+    pub closures: Vec<external::ClosureArg>,
     base: Option<String>,
     binding: Option<String>,
     pub branch: Option<String>,
@@ -57,7 +61,7 @@ impl Invocation {
                     .map(|s| s.usr.clone())
             });
     }
-    fn arg(&self, label: &str) -> Option<&str> {
+    pub(super) fn arg(&self, label: &str) -> Option<&str> {
         self.arguments
             .iter()
             .find(|a| a.label == label)
@@ -296,6 +300,7 @@ fn external(builder: &mut Builder, module: &str, site: &Site, name: &str) -> Nod
         name.into(),
         NodeKind::ExternalOperation,
         None,
+        super::external::event_description(&site.api),
     );
     edge(
         builder,
@@ -321,6 +326,7 @@ fn delivery(
         format!("event:{}:{}", site.file, site.start_byte),
         name.clone(),
         NodeKind::Event,
+        None,
         None,
     );
     evidence.push(Evidence {

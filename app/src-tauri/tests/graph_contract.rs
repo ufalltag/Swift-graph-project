@@ -109,3 +109,28 @@ fn supports_forward_references_and_roundtrip() {
         7
     );
 }
+
+#[test]
+fn api_description_requires_external_node_and_sdk_relative_location() {
+    use serde_json::json;
+    let mut row = json!({"version":1,"payload":{
+        "record":"node","id":"a","identity":"external:a","module":"Client",
+        "name":"Operation","kind":"external_operation",
+        "api":{"summary":"Sample operation","path":"Headers/Test.h","line":2,"sdk":"SampleSDK"}
+    }});
+    let valid = |value: &serde_json::Value| read_json_lines(value.to_string().as_bytes()).is_ok();
+    assert!(valid(&row));
+    for (field, invalid) in [
+        ("path", json!("../Test.h")),
+        ("path", json!("/Test.h")),
+        ("line", json!(0)),
+        ("summary", json!(" ")),
+        ("sdk", json!("")),
+    ] {
+        let mut bad = row.clone();
+        bad["payload"]["api"][field] = invalid;
+        assert!(!valid(&bad));
+    }
+    row["payload"]["kind"] = json!("method");
+    assert!(!valid(&row));
+}

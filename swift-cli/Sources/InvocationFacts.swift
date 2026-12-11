@@ -10,6 +10,25 @@ import SwiftSyntax
 
 func invocationFacts(_ call: FunctionCallExprSyntax) -> [String: Any] {
     var result: [String: Any] = [:]
+    if let awaited = call.parent?.as(AwaitExprSyntax.self) {
+        result["await_byte"] = awaited.awaitKeyword.positionAfterSkippingLeadingTrivia.utf8Offset
+    }
+    var closures: [[String: Any]] = []
+    func appendClosure(_ closure: ClosureExprSyntax, label: String) {
+        closures.append(["label": label, "start_byte": closure.positionAfterSkippingLeadingTrivia.utf8Offset])
+    }
+    for argument in call.arguments {
+        if let closure = argument.expression.as(ClosureExprSyntax.self) {
+            appendClosure(closure, label: argument.label?.text ?? "")
+        }
+    }
+    if let trailing = call.trailingClosure {
+        appendClosure(trailing, label: "")
+    }
+    for trailing in call.additionalTrailingClosures {
+        appendClosure(trailing.closure, label: trailing.label.text)
+    }
+    if !closures.isEmpty { result["closures"] = closures }
     if let member = call.calledExpression.as(MemberAccessExprSyntax.self) {
         result["base"] = member.base?.trimmedDescription
     }

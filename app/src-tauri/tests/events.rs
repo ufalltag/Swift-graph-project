@@ -70,6 +70,15 @@ fn control_flow_events_match_e1_through_e5() {
             let expr = store.call_source(snapshot, edge.id).unwrap();
             assert_eq!(site, line(&location));
             assert!(code.contains(expr.lines().next().unwrap()));
+            if matches!(
+                kind,
+                TransitionKind::RegisterCallback
+                    | TransitionKind::InvokeCallback
+                    | TransitionKind::AsyncStart
+            ) && matches!(target_kind, NodeKind::Closure)
+            {
+                continue;
+            }
             if !matches!(kind, TransitionKind::Call) {
                 assert!(external_implementation);
                 assert!(location.file.ends_with("ExamplesViewController.swift"));

@@ -82,6 +82,9 @@ pub enum EvidenceKind {
     ReceiverBinding,
     ProtocolConformance,
     ApiContract,
+    CallbackArgument,
+    Await,
+    AfterAwait,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,6 +93,15 @@ pub struct Evidence {
     pub kind: EvidenceKind,
     pub detail: String,
     pub location: Location,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApiDescription {
+    pub summary: String,
+    pub sdk: String,
+    pub path: String,
+    pub line: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -103,6 +115,8 @@ pub enum Record {
         kind: NodeKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         declaration: Option<Location>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        api: Option<ApiDescription>,
     },
     Structural {
         source: NodeId,
@@ -211,7 +225,24 @@ pub(crate) fn validate(
     }
     for (index, envelope) in records.iter().enumerate() {
         let valid = match &envelope.payload {
-            Record::Node { declaration, .. } => declaration.as_ref().is_none_or(location_valid),
+            Record::Node {
+                declaration,
+                api,
+                kind,
+                ..
+            } => {
+                declaration.as_ref().is_none_or(location_valid)
+                    && api.as_ref().is_none_or(|a| {
+                        matches!(kind, NodeKind::ExternalOperation)
+                            && a.line > 0
+                            && [&a.summary, &a.sdk, &a.path]
+                                .iter()
+                                .all(|v| !v.trim().is_empty())
+                            && std::path::Path::new(&a.path)
+                                .components()
+                                .all(|c| matches!(c, std::path::Component::Normal(_)))
+                    })
+            }
             Record::Structural { source, target, .. } => {
                 ids.contains(source) && ids.contains(target)
             }
