@@ -1,0 +1,35 @@
+<!--
+  graph-format.md
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-11.
+-->
+
+# Формат графа v1
+
+Исполняемое определение: `app/src-tauri/src/graph.rs`. Пример: `fixtures/graph/example.jsonl` (синтетический, не результат анализа Swift). Чтение: `swift_graph::graph::read_json_lines(reader)`.
+
+UTF-8, один объект на строку, LF или CRLF; последняя строка может не иметь перевода строки. Пустые строки, пустой поток, неизвестная версия, неизвестные поля и виды записей — ошибка с номером строки. Обёртка содержит обязательные `version: 1` и `payload`. Ошибка не возвращает частичный Graph.
+
+| record | Обязательные поля payload |
+|---|---|
+| node | id, module, identity, name, kind |
+| structural | source, target, kind |
+| execution | source, target, kind, location, evidence, certainty, external_implementation |
+
+NodeId — строка; ссылки source/target указывают на существующие узлы, включая объявленные ниже. id и пара (module, identity) уникальны. Имена могут совпадать, например у перегрузок. Правила идентичности и совместного использования узлов сценариями заданы в ADR 0002.
+
+Виды узлов: module, folder, file, type, protocol, method, closure, event, external_operation. Структура: contains, declares, depends_on, inherits, conforms_to, overrides. Исполнение: call, register_callback, invoke_callback, async_start, event_delivery. Регистрация callback не означает его вызов.
+
+Цель исполнения:
+
+- `{"kind":"resolved","node":"node-id"}` — ссылка на узел; certainty established или possible.
+- `{"kind":"unresolved","reference":"receiver.open()","reason":"index unavailable"}` — исходное выражение и причина; certainty только unresolved.
+
+`external_implementation` — обязательный boolean, независимый от certainty. Он означает, что реализация находится за границей анализируемого собственного кода; false не доказывает разрешённость. Для нескольких кандидатов сохраняется отдельный possible-переход к каждому кандидату с общим местом вызова.
+
+`location`: file — путь относительно корня проекта, revision — непрозрачный идентификатор точного содержимого файла, start_byte/end_byte — полуоткрытый диапазон UTF-8 байтов, с нуля, start < end. Это не координаты текущего файла после редактирования. Проверка соответствия ревизии и содержимого относится к хранению снимка в 2.4.
+
+`evidence` — непустой массив объектов {kind, detail, location}. kind: syntax, index, receiver_binding, protocol_conformance, api_contract. detail содержит проверяемое объяснение (например USR результата запроса или основание привязки получателя), location — место доказательства. Валидатор проверяет структуру и наличие полей, но не истинность вывода анализатора. Возможный протокольный кандидат не становится established только из-за наличия соответствия протоколу.
+
+Снимок хранит узлы один раз, ссылки на них не создают копий. API Graph предоставляет только чтение после валидации. Модель сценария и правила обхода будут добавлены в эпике 5.

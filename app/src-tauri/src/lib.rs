@@ -1,0 +1,8 @@
+//
+//  lib.rs
+//  Swift Graph
+//
+//  Created by Fayrushin Tagir on 2026-12-11.
+//
+
+pub mod graph;
