@@ -1,0 +1,182 @@
+//
+//  store.rs
+//  Swift Graph
+//
+//  Created by Fayrushin Tagir on 2026-12-11.
+//
+
+use crate::graph::{Envelope, Graph, NodeId, Record, Target};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use sha2::{Digest, Sha256};
+use std::{fs, path::Path};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum StoreError {
+    #[error(transparent)]
+    Database(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Record(#[from] serde_json::Error),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error("Источник изменён или его версию невозможно подтвердить. Повторите анализ.")]
+    RevisionUnavailable,
+    #[error("Недопустимый диапазон UTF-8 в снимке")]
+    InvalidRange,
+    #[error("У записи нет места вызова")]
+    NoCallLocation,
+}
+
+type Result<T> = std::result::Result<T, StoreError>;
+
+pub struct Store(Connection);
+
+pub struct StoredEdge {
+    pub id: i64,
+    pub record: Envelope,
+}
+
+pub enum Direction {
+    Incoming,
+    Outgoing,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        let connection = Connection::open(path)?;
+        connection.execute_batch(
+            "PRAGMA foreign_keys=ON;
+             BEGIN;
+             CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY, root TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS records(
+               id INTEGER PRIMARY KEY, snapshot INTEGER NOT NULL REFERENCES snapshots,
+               node TEXT, source TEXT, target TEXT, envelope TEXT NOT NULL,
+               UNIQUE(snapshot,node)
+             );
+             CREATE INDEX IF NOT EXISTS outgoing ON records(snapshot,source);
+             CREATE INDEX IF NOT EXISTS incoming ON records(snapshot,target);
+             COMMIT;",
+        )?;
+        Ok(Self(connection))
+    }
+
+    /// The graph has already passed JSONL validation, including forward references.
+    pub fn save(&mut self, root: &Path, graph: &Graph) -> Result<i64> {
+        let root = root.canonicalize()?;
+        let tx = self.0.transaction()?;
+        let snapshot = insert_snapshot(&tx, &root, graph)?;
+        tx.commit()?;
+        Ok(snapshot)
+    }
+
+    pub fn node(&self, snapshot: i64, id: &NodeId) -> Result<Option<Envelope>> {
+        let json: Option<String> = self
+            .0
+            .query_row(
+                "SELECT envelope FROM records WHERE snapshot=?1 AND node=?2",
+                params![snapshot, id.0],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(json.map(|s| serde_json::from_str(&s)).transpose()?)
+    }
+
+    pub fn edges(
+        &self,
+        snapshot: i64,
+        id: &NodeId,
+        direction: Direction,
+    ) -> Result<Vec<StoredEdge>> {
+        let sql = match direction {
+            Direction::Incoming => {
+                "SELECT id,envelope FROM records WHERE snapshot=? AND target=? ORDER BY id"
+            }
+            Direction::Outgoing => {
+                "SELECT id,envelope FROM records WHERE snapshot=? AND source=? ORDER BY id"
+            }
+        };
+        let mut stmt = self.0.prepare(sql)?;
+        let mut rows = stmt.query(params![snapshot, id.0])?;
+        let mut edges = Vec::new();
+        while let Some(row) = rows.next()? {
+            edges.push(StoredEdge {
+                id: row.get(0)?,
+                record: serde_json::from_str(&row.get::<_, String>(1)?)?,
+            });
+        }
+        Ok(edges)
+    }
+
+    pub fn call_source(&self, snapshot: i64, edge: i64) -> Result<String> {
+        let (root, json): (String, String) = self.0.query_row(
+            "SELECT root,envelope FROM snapshots s JOIN records r ON r.snapshot=s.id
+             WHERE s.id=? AND r.id=?",
+            params![snapshot, edge],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let record: Envelope = serde_json::from_str(&json)?;
+        let Record::Execution { location, .. } = record.payload else {
+            return Err(StoreError::NoCallLocation);
+        };
+        let root = Path::new(&root);
+        let path = root
+            .join(location.file)
+            .canonicalize()
+            .map_err(|_| StoreError::RevisionUnavailable)?;
+        if !path.starts_with(root) {
+            return Err(StoreError::RevisionUnavailable);
+        }
+        let bytes = fs::read(path).map_err(|_| StoreError::RevisionUnavailable)?;
+        if revision(&bytes) != location.revision {
+            return Err(StoreError::RevisionUnavailable);
+        }
+        let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::InvalidRange)?;
+        text.get(location.start_byte as usize..location.end_byte as usize)
+            .map(str::to_owned)
+            .ok_or(StoreError::InvalidRange)
+    }
+}
+
+fn revision(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn insert_snapshot(tx: &Transaction<'_>, root: &Path, graph: &Graph) -> Result<i64> {
+    let root = root.to_str().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Путь проекта должен быть в UTF-8",
+        )
+    })?;
+    tx.execute("INSERT INTO snapshots(root) VALUES (?)", [root])?;
+    let snapshot = tx.last_insert_rowid();
+    let mut insert =
+        tx.prepare("INSERT INTO records(snapshot,node,source,target,envelope) VALUES (?,?,?,?,?)")?;
+    for record in graph.records() {
+        let (node, source, target) = match &record.payload {
+            Record::Node { id, .. } => (Some(&id.0), None, None),
+            Record::Structural { source, target, .. } => (None, Some(&source.0), Some(&target.0)),
+            Record::Execution { source, target, .. } => {
+                let target = match target {
+                    Target::Resolved { node } => Some(&node.0),
+                    Target::Unresolved { .. } => None,
+                };
+                (None, Some(&source.0), target)
+            }
+        };
+        insert.execute(params![
+            snapshot,
+            node,
+            source,
+            target,
+            serde_json::to_string(record)?
+        ])?;
+    }
+    Ok(snapshot)
+}
+
+#[cfg(test)]
+mod tests;
