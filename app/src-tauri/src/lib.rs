@@ -8,6 +8,7 @@
 pub mod direct;
 pub mod geko;
 pub mod graph;
+pub mod scenario;
 pub mod store;
 
 pub mod tuist;

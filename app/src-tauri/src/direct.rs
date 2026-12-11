@@ -273,6 +273,10 @@ impl Builder {
                 "classDecl" | "structDecl" | "enumDecl" | "actorDecl" | "typeAliasDecl" => {
                     NodeKind::Type
                 }
+                "forStmt" => {
+                    self.for_loop(&input.target, parent, location, anchor, span)?;
+                    continue;
+                }
                 "protocolDecl" => NodeKind::Protocol,
                 "extensionDecl" => NodeKind::Extension,
                 "functionDecl" | "initializerDecl" | "deinitializerDecl" => NodeKind::Method,
@@ -348,6 +352,88 @@ impl Builder {
             scopes.push((end_byte, id));
         }
         events.emit(self, &input.target);
+        Ok(())
+    }
+
+    fn for_loop(
+        &mut self,
+        module: &str,
+        owner: &NodeId,
+        location: Location,
+        brace: u64,
+        span: &str,
+    ) -> Result<(), Error> {
+        if brace == location.start_byte
+            || span.as_bytes()[(brace - location.start_byte) as usize] != b'{'
+            || !span.ends_with('}')
+        {
+            return Err(Error::Invalid(location.file));
+        }
+        let header = Location {
+            end_byte: brace,
+            ..location.clone()
+        };
+        let body = Location {
+            start_byte: brace,
+            ..location.clone()
+        };
+        let back = Location {
+            start_byte: location.end_byte - 1,
+            ..location
+        };
+        let identity = format!(
+            "for:{}:{}:{}",
+            header.file, header.revision, header.start_byte
+        );
+        let head = self.node(
+            module,
+            format!("{identity}:header"),
+            "for".into(),
+            NodeKind::LoopHeader,
+            Some(header.clone()),
+            None,
+        );
+        let block = self.node(
+            module,
+            format!("{identity}:body"),
+            "for body".into(),
+            NodeKind::LoopBody,
+            Some(body.clone()),
+            None,
+        );
+        for (source, target, kind, site, detail) in [
+            (owner, &head, TransitionKind::LoopEnter, header, "for"),
+            (
+                &head,
+                &block,
+                TransitionKind::LoopIteration,
+                body,
+                "for: следующий элемент",
+            ),
+            (
+                &block,
+                &head,
+                TransitionKind::LoopBack,
+                back,
+                "for: конец тела",
+            ),
+        ] {
+            self.records.push(Record::Execution {
+                source: source.clone(),
+                target: Target::Resolved {
+                    node: target.clone(),
+                },
+                kind,
+                evidence: vec![Evidence {
+                    kind: EvidenceKind::Syntax,
+                    detail: detail.into(),
+                    location: site.clone(),
+                }],
+                location: site,
+                certainty: Certainty::Established,
+                external_implementation: false,
+            });
+        }
         Ok(())
     }
 

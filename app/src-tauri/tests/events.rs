@@ -14,12 +14,11 @@ use std::{
 use swift_graph::{
     direct::{build, Input},
     graph::*,
+    scenario::Traversal,
     store::{Direction, Store},
 };
 
-#[test]
-#[ignore = "run sh scripts/check-events.sh with a rebuilt Swift CLI"]
-fn control_flow_events_match_e1_through_e5() {
+fn control_flow() -> (PathBuf, Graph) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ControlFlow");
     let dir = PathBuf::from(std::env::var("EVENT_FACTS").unwrap());
     let inputs = ["AppDelegate", "ExamplesViewController", "Scenarios"].map(|file| Input {
@@ -28,6 +27,13 @@ fn control_flow_events_match_e1_through_e5() {
         facts: BufReader::new(fs::File::open(dir.join(format!("{file}.swift.jsonl"))).unwrap()),
     });
     let graph = build(&root, inputs).unwrap();
+    (root, graph)
+}
+
+#[test]
+#[ignore = "run sh scripts/check-events.sh with a rebuilt Swift CLI"]
+fn control_flow_events_match_e1_through_e5() {
+    let (root, graph) = control_flow();
     let mut store = Store::open(Path::new(":memory:")).unwrap();
     let snapshot = store.save(&root, &graph).unwrap();
     let line = |loc: &Location| {
@@ -79,7 +85,13 @@ fn control_flow_events_match_e1_through_e5() {
             {
                 continue;
             }
-            if !matches!(kind, TransitionKind::Call) {
+            if !matches!(
+                kind,
+                TransitionKind::Call
+                    | TransitionKind::LoopEnter
+                    | TransitionKind::LoopIteration
+                    | TransitionKind::LoopBack
+            ) {
                 assert!(external_implementation);
                 assert!(location.file.ends_with("ExamplesViewController.swift"));
             }
@@ -222,4 +234,130 @@ fn only_matching_posts_reach_the_observer_and_detached_gestures_are_not_entries(
     println!("posts {posts:?}, entries {entries:?}");
     assert_eq!(posts, [(23, 0), (24, 0), (25, 1)]);
     assert_eq!(entries, ["NotificationCenter.sample.changed"]);
+}
+
+#[test]
+#[ignore = "run sh scripts/check-events.sh with a rebuilt Swift CLI"]
+fn scenarios_preserve_control_flow_branches_loop_and_shared_methods() {
+    let (root, graph) = control_flow();
+    let traversal = Traversal::new(&graph);
+    let mut names = HashMap::new();
+    for row in graph.records() {
+        if let Record::Node { id, name, .. } = &row.payload {
+            names.insert(id, name.as_str());
+        }
+    }
+    let scenarios: HashMap<_, _> = traversal.events().map(|s| (names[s.entry], s)).collect();
+    assert_eq!(scenarios.len(), 5);
+    let selection = &scenarios["UITableViewDelegate.didSelectRowAt"];
+    let source_text = fs::read_to_string(root.join("Sources/Scenarios.swift")).unwrap();
+    let header = graph
+        .records()
+        .iter()
+        .find_map(|row| match &row.payload {
+            Record::Node {
+                id,
+                kind: NodeKind::LoopHeader,
+                declaration: Some(loc),
+                ..
+            } if loc.file.ends_with("Scenarios.swift")
+                && source_text[..loc.start_byte as usize].matches('\n').count() + 1 == 79 =>
+            {
+                Some(id)
+            }
+            _ => None,
+        })
+        .unwrap();
+    let mut actual = Vec::new();
+    for edge in &selection.edges {
+        let Record::Execution {
+            source,
+            target: Target::Resolved { node },
+            location,
+            kind,
+            certainty,
+            ..
+        } = edge
+        else {
+            continue;
+        };
+        if !location.file.ends_with("Scenarios.swift") {
+            continue;
+        }
+        let line = source_text[..location.start_byte as usize]
+            .matches('\n')
+            .count()
+            + 1;
+        if (69..=83).contains(&line) {
+            assert_eq!(*certainty, Certainty::Established);
+            if matches!(kind, TransitionKind::LoopEnter | TransitionKind::LoopBack) {
+                assert_eq!(node, header);
+            }
+            actual.push((line, names[source], format!("{kind:?}"), names[node]));
+        }
+    }
+    actual.sort();
+    println!("B/L {actual:?}");
+    assert_eq!(
+        actual,
+        [
+            (
+                71,
+                "branch(enabled:trace:)",
+                "Call".into(),
+                "accepted(trace:)"
+            ),
+            (
+                73,
+                "branch(enabled:trace:)",
+                "Call".into(),
+                "rejected(trace:)"
+            ),
+            (
+                75,
+                "branch(enabled:trace:)",
+                "Call".into(),
+                "finished(trace:)"
+            ),
+            (79, "for", "LoopIteration".into(), "for body"),
+            (79, "loop(values:trace:)", "LoopEnter".into(), "for"),
+            (80, "loop(values:trace:)", "Call".into(), "visit(_:trace:)"),
+            (81, "for body", "LoopBack".into(), "for"),
+            (82, "loop(values:trace:)", "Call".into(), "finished(trace:)"),
+        ]
+    );
+    let find = |name: &str| {
+        *selection
+            .nodes
+            .iter()
+            .find(|id| names[**id] == name)
+            .unwrap()
+    };
+    let finished = find("finished(trace:)");
+    for entry in ["branch(enabled:trace:)", "loop(values:trace:)"] {
+        let scenario = traversal.from_node(find(entry)).unwrap();
+        assert!(scenario.nodes.iter().any(|id| std::ptr::eq(*id, finished)));
+    }
+    let record = find("record(_:)");
+    for scenario in scenarios.values() {
+        assert_eq!(
+            scenario
+                .nodes
+                .iter()
+                .filter(|id| std::ptr::eq(**id, record))
+                .count(),
+            1
+        );
+    }
+    for name in [
+        "completed(finished:trace:)",
+        "resumed(trace:)",
+        "didRefresh(_:)",
+    ] {
+        find(name);
+    }
+    assert_eq!(
+        selection.nodes.iter().filter(|id| **id == finished).count(),
+        1
+    );
 }

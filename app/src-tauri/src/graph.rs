@@ -34,6 +34,8 @@ pub enum NodeKind {
     Closure,
     Event,
     ExternalOperation,
+    LoopHeader,
+    LoopBody,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -57,6 +59,9 @@ pub enum TransitionKind {
     AsyncStart,
     EventDelivery,
     PublishEvent,
+    LoopEnter,
+    LoopIteration,
+    LoopBack,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]

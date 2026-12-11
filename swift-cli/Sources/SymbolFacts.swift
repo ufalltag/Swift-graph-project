@@ -75,6 +75,11 @@ private final class SyntaxFacts: SyntaxAnyVisitor {
             invocation?["block"] = blockOffset(node)
             name = token.text
             anchor = token.positionAfterSkippingLeadingTrivia
+        } else if let loop = node.as(ForStmtSyntax.self),
+                  loop.body.leftBrace.presence == .present,
+                  loop.body.rightBrace.presence == .present {
+            name = "for"
+            anchor = loop.body.leftBrace.positionAfterSkippingLeadingTrivia
         } else if let sequence = node.as(SequenceExprSyntax.self), let member = assignedMember(sequence) {
             name = member.declName.baseName.text
             anchor = member.declName.baseName.positionAfterSkippingLeadingTrivia
