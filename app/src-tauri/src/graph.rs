@@ -12,7 +12,7 @@ use std::{collections::HashSet, io::BufRead};
 #[serde(transparent)]
 pub struct NodeId(pub String);
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Location {
     pub file: String,
@@ -29,6 +29,7 @@ pub enum NodeKind {
     File,
     Type,
     Protocol,
+    Extension,
     Method,
     Closure,
     Event,
@@ -42,6 +43,7 @@ pub enum StructuralKind {
     Declares,
     DependsOn,
     Inherits,
+    Extends,
     ConformsTo,
     Overrides,
 }
@@ -98,6 +100,8 @@ pub enum Record {
         identity: String,
         name: String,
         kind: NodeKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        declaration: Option<Location>,
     },
     Structural {
         source: NodeId,
@@ -154,16 +158,28 @@ fn location_valid(value: &Location) -> bool {
 /// Reads one versioned record per nonempty line; forward references are supported.
 /// No partial graph is returned on malformed input or invalid references.
 pub fn read_json_lines(reader: impl BufRead) -> Result<Graph, ReadError> {
-    let mut records = Vec::new();
-    let mut ids = HashSet::new();
-    let mut identities = HashSet::new();
-    for (index, line) in reader.lines().enumerate() {
-        let error = |message: String| ReadError {
+    validate(reader.lines().enumerate().map(|(index, line)| {
+        let error = |message| ReadError {
             line: index + 1,
             message,
         };
         let line = line.map_err(|e| error(e.to_string()))?;
-        let envelope: Envelope = serde_json::from_str(&line).map_err(|e| error(e.to_string()))?;
+        serde_json::from_str(&line).map_err(|e| error(e.to_string()))
+    }))
+}
+
+pub(crate) fn validate(
+    input: impl Iterator<Item = Result<Envelope, ReadError>>,
+) -> Result<Graph, ReadError> {
+    let mut records = Vec::new();
+    let mut ids = HashSet::new();
+    let mut identities = HashSet::new();
+    for (index, envelope) in input.enumerate() {
+        let envelope = envelope?;
+        let error = |message| ReadError {
+            line: index + 1,
+            message,
+        };
         if envelope.version != 1 {
             return Err(error("unsupported version".into()));
         }
@@ -194,7 +210,7 @@ pub fn read_json_lines(reader: impl BufRead) -> Result<Graph, ReadError> {
     }
     for (index, envelope) in records.iter().enumerate() {
         let valid = match &envelope.payload {
-            Record::Node { .. } => true,
+            Record::Node { declaration, .. } => declaration.as_ref().is_none_or(location_valid),
             Record::Structural { source, target, .. } => {
                 ids.contains(source) && ids.contains(target)
             }

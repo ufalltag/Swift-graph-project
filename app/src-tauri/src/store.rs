@@ -108,6 +108,24 @@ impl Store {
     }
 
     pub fn call_source(&self, snapshot: i64, edge: i64) -> Result<String> {
+        let (text, range) = self.call_file(snapshot, edge)?;
+        Ok(text[range].to_owned())
+    }
+
+    /// One-based line number and the whole first line of the call expression.
+    pub fn call_line(&self, snapshot: i64, edge: i64) -> Result<(usize, String)> {
+        let (text, range) = self.call_file(snapshot, edge)?;
+        let before = &text[..range.start];
+        let number = before.bytes().filter(|&b| b == b'\n').count() + 1;
+        let start = before.rfind('\n').map_or(0, |i| i + 1);
+        let line = text[start..]
+            .lines()
+            .next()
+            .ok_or(StoreError::InvalidRange)?;
+        Ok((number, line.to_owned()))
+    }
+
+    fn call_file(&self, snapshot: i64, edge: i64) -> Result<(String, std::ops::Range<usize>)> {
         let (root, json): (String, String) = self.0.query_row(
             "SELECT root,envelope FROM snapshots s JOIN records r ON r.snapshot=s.id
              WHERE s.id=? AND r.id=?",
@@ -130,14 +148,14 @@ impl Store {
         if revision(&bytes) != location.revision {
             return Err(StoreError::RevisionUnavailable);
         }
-        let text = std::str::from_utf8(&bytes).map_err(|_| StoreError::InvalidRange)?;
-        text.get(location.start_byte as usize..location.end_byte as usize)
-            .map(str::to_owned)
-            .ok_or(StoreError::InvalidRange)
+        let text = String::from_utf8(bytes).map_err(|_| StoreError::InvalidRange)?;
+        let range = location.start_byte as usize..location.end_byte as usize;
+        text.get(range.clone()).ok_or(StoreError::InvalidRange)?;
+        Ok((text, range))
     }
 }
 
-fn revision(bytes: &[u8]) -> String {
+pub(crate) fn revision(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))

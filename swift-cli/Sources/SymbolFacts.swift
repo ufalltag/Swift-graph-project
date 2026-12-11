@@ -16,14 +16,28 @@ private final class SyntaxFacts: SyntaxAnyVisitor {
 
     override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
         let name: String
-        if let decl = node.asProtocol(NamedDeclSyntax.self) {
+        let anchor: AbsolutePosition
+        if let call = node.as(FunctionCallExprSyntax.self),
+           let token = call.calledExpression.lastToken(viewMode: .sourceAccurate) {
+            name = token.text
+            anchor = token.positionAfterSkippingLeadingTrivia
+        } else if let ext = node.as(ExtensionDeclSyntax.self) {
+            name = ext.extendedType.trimmedDescription
+            anchor = ext.extendedType.positionAfterSkippingLeadingTrivia
+        } else if let initializer = node.as(InitializerDeclSyntax.self) {
+            name = "init"
+            anchor = initializer.initKeyword.positionAfterSkippingLeadingTrivia
+        } else if let decl = node.asProtocol(NamedDeclSyntax.self) {
             name = decl.name.text
+            anchor = decl.name.positionAfterSkippingLeadingTrivia
         } else if node.is(ClosureExprSyntax.self) {
             name = "{}"
+            anchor = node.positionAfterSkippingLeadingTrivia
         } else {
             return .visitChildren
         }
         facts.append(["record": "syntax", "kind": String(describing: node.kind), "name": name,
+                      "anchor_byte": anchor.utf8Offset,
                       "start_byte": node.positionAfterSkippingLeadingTrivia.utf8Offset,
                       "end_byte": node.endPositionBeforeTrailingTrivia.utf8Offset])
         return .visitChildren
@@ -50,19 +64,27 @@ private func indexFacts(file: URL, store: String?) throws -> [[String: Any]] {
           occurrences.allSatisfy({ $0.location.timestamp >= modified }) else {
         return [diagnostic("В индексе нет актуальных записей для файла")]
     }
-    return occurrences.sorted().compactMap { occurrence in
+    var facts: [[String: Any]] = []
+    for occurrence in occurrences.sorted() {
+        for relation in occurrence.relations where relation.roles.contains(.extendedBy) || relation.roles.contains(.baseOf) {
+            facts.append(["record": "relation", "module": occurrence.location.moduleName,
+                          "kind": relation.roles.contains(.extendedBy) ? "extended_by" : "base_of",
+                          "usr": occurrence.symbol.usr, "related": relation.symbol.usr])
+        }
         let role: String
         if occurrence.roles.contains(.definition) {
             role = "definition"
         } else if occurrence.roles.contains(.call) {
             role = "call"
         } else {
-            return nil
+            continue
         }
-        return ["record": "index", "name": occurrence.symbol.name, "usr": occurrence.symbol.usr,
+        facts.append(["record": "index", "dynamic": occurrence.roles.contains(.dynamic),
+                "implicit": occurrence.roles.contains(.implicit), "name": occurrence.symbol.name, "usr": occurrence.symbol.usr,
                 "module": occurrence.location.moduleName, "role": role,
-                "line": occurrence.location.line, "utf8_column": occurrence.location.utf8Column]
+                "line": occurrence.location.line, "utf8_column": occurrence.location.utf8Column])
     }
+    return facts
 }
 
 func extractSymbols(filePath: String, store: String?) throws {

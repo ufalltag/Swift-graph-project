@@ -1,0 +1,382 @@
+//
+//  direct.rs
+//  Swift Graph
+//
+//  Created by Fayrushin Tagir on 2026-12-12.
+//
+
+use crate::{graph::*, store::revision};
+use serde::Deserialize;
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    io::BufRead,
+    path::Path,
+};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Graph(#[from] ReadError),
+    #[error("Некорректные данные symbols: {0}")]
+    Invalid(String),
+}
+
+/// One symbols stream per source and build target. Target keys must be unique
+/// across projects even when Swift module names coincide.
+pub struct Input<R> {
+    pub target: String,
+    pub module: String,
+    pub facts: R,
+}
+
+#[derive(Deserialize)]
+struct Row {
+    version: u32,
+    payload: Payload,
+}
+#[derive(Deserialize)]
+struct Payload {
+    file: String,
+    revision: String,
+    #[serde(flatten)]
+    fact: Fact,
+}
+#[derive(Deserialize)]
+#[serde(tag = "record", rename_all = "snake_case")]
+enum Fact {
+    Syntax {
+        kind: String,
+        name: String,
+        start_byte: u64,
+        end_byte: u64,
+        anchor_byte: u64,
+    },
+    Index {
+        module: String,
+        name: String,
+        usr: String,
+        role: Role,
+        line: usize,
+        utf8_column: usize,
+        dynamic: bool,
+        implicit: bool,
+    },
+    Relation {
+        module: String,
+        kind: Relation,
+        usr: String,
+        related: String,
+    },
+    Diagnostic {
+        message: String,
+    },
+}
+#[derive(Deserialize, Hash, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Role {
+    Definition,
+    Call,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Relation {
+    ExtendedBy,
+    BaseOf,
+}
+
+#[derive(PartialEq)]
+struct Symbol {
+    name: String,
+    usr: String,
+    dynamic: bool,
+}
+struct Call {
+    source: NodeId,
+    location: Location,
+    reference: String,
+    symbol: Option<Symbol>,
+    reason: String,
+}
+#[derive(Default)]
+struct Builder {
+    records: Vec<Record>,
+    definitions: HashMap<String, Option<NodeId>>,
+    protocols: HashSet<NodeId>,
+    methods: HashSet<NodeId>,
+    relations: Vec<(Relation, String, String)>,
+    calls: Vec<Call>,
+}
+
+pub fn build(
+    root: &Path,
+    inputs: impl IntoIterator<Item = Input<impl BufRead>>,
+) -> Result<Graph, Error> {
+    let root = root.canonicalize()?;
+    let mut builder = Builder::default();
+    for input in inputs {
+        builder.add_file(&root, input)?;
+    }
+    builder.finish()
+}
+
+fn offset(text: &str, starts: &[usize], line: usize, column: usize) -> Result<u64, Error> {
+    let pos = line
+        .checked_sub(1)
+        .and_then(|i| starts.get(i))
+        .and_then(|start| start.checked_add(column.checked_sub(1)?))
+        .filter(|&p| {
+            p < starts.get(line).copied().unwrap_or(text.len()) && text.is_char_boundary(p)
+        });
+    pos.map(|p| p as u64)
+        .ok_or_else(|| Error::Invalid(format!("{line}:{column}")))
+}
+
+impl Builder {
+    fn add_file(&mut self, root: &Path, input: Input<impl BufRead>) -> Result<(), Error> {
+        let rows = input
+            .facts
+            .lines()
+            .map(|line| Ok(serde_json::from_str::<Row>(&line?)?))
+            .collect::<Result<Vec<_>, Error>>()?;
+        let first = &rows
+            .first()
+            .ok_or_else(|| Error::Invalid("пустой поток".into()))?
+            .payload;
+        let path = Path::new(&first.file).canonicalize()?;
+        let file = path
+            .strip_prefix(root)
+            .ok()
+            .and_then(Path::to_str)
+            .ok_or_else(|| Error::Invalid(first.file.clone()))?
+            .to_owned();
+        let text = fs::read_to_string(path)?;
+        let revision = revision(text.as_bytes());
+        if rows.iter().any(|r| {
+            r.version != 1 || r.payload.file != first.file || r.payload.revision != revision
+        }) {
+            return Err(Error::Invalid(file));
+        }
+        let starts: Vec<_> = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+            .collect();
+        let mut index = HashMap::new();
+        let mut syntax = Vec::new();
+        let mut diagnostic = "Нет однозначной записи вызова в индексе".to_owned();
+        for row in rows {
+            match row.payload.fact {
+                Fact::Index {
+                    module,
+                    role,
+                    name,
+                    usr,
+                    line,
+                    utf8_column,
+                    dynamic,
+                    implicit,
+                } if module == input.module && !implicit => {
+                    let key = (role, offset(&text, &starts, line, utf8_column)?);
+                    let symbol = Symbol { name, usr, dynamic };
+                    index
+                        .entry(key)
+                        .and_modify(|old: &mut Option<Symbol>| {
+                            if old.as_ref() != Some(&symbol) {
+                                *old = None;
+                            }
+                        })
+                        .or_insert(Some(symbol));
+                }
+                Fact::Relation {
+                    module,
+                    kind,
+                    usr,
+                    related,
+                } if module == input.module => {
+                    self.relations.push((kind, usr, related));
+                }
+                Fact::Syntax {
+                    kind,
+                    name,
+                    start_byte,
+                    end_byte,
+                    anchor_byte,
+                } => {
+                    syntax.push((start_byte, end_byte, anchor_byte, kind, name));
+                }
+                Fact::Diagnostic { message } => diagnostic = message,
+                _ => {}
+            }
+        }
+        let file_id = self.node(
+            &input.target,
+            format!("file:{file}"),
+            file.clone(),
+            NodeKind::File,
+            None,
+        );
+        syntax.sort_by_key(|s| (s.0, std::cmp::Reverse(s.1)));
+        let mut scopes: Vec<(u64, NodeId)> = vec![(u64::MAX, file_id)];
+        for (start_byte, end_byte, anchor, kind, name) in syntax {
+            let span = text
+                .get(start_byte as usize..end_byte as usize)
+                .filter(|_| (start_byte..end_byte).contains(&anchor))
+                .ok_or_else(|| Error::Invalid(file.clone()))?;
+            let location = Location {
+                file: file.clone(),
+                revision: revision.clone(),
+                start_byte,
+                end_byte,
+            };
+            while scopes.last().is_some_and(|s| s.0 <= start_byte) {
+                scopes.pop();
+            }
+            let (_, parent) = scopes
+                .last()
+                .filter(|s| end_byte <= s.0)
+                .ok_or_else(|| Error::Invalid(file.clone()))?;
+            let node_kind = match kind.as_str() {
+                "classDecl" | "structDecl" | "enumDecl" | "actorDecl" | "typeAliasDecl" => {
+                    NodeKind::Type
+                }
+                "protocolDecl" => NodeKind::Protocol,
+                "extensionDecl" => NodeKind::Extension,
+                "functionDecl" | "initializerDecl" => NodeKind::Method,
+                "closureExpr" => NodeKind::Closure,
+                "functionCallExpr" => {
+                    self.calls.push(Call {
+                        source: parent.clone(),
+                        location,
+                        reference: span.into(),
+                        symbol: index.remove(&(Role::Call, anchor)).flatten(),
+                        reason: diagnostic.clone(),
+                    });
+                    continue;
+                }
+                _ => continue,
+            };
+            let definition = index.remove(&(Role::Definition, anchor)).flatten();
+            let (identity, name) = match &definition {
+                Some(d) => (d.usr.clone(), d.name.clone()),
+                None => (format!("syntax:{file}:{revision}:{start_byte}"), name),
+            };
+            let id = self.node(&input.target, identity, name, node_kind, Some(location));
+            if let Some(def) = definition {
+                self.definitions
+                    .entry(def.usr)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(id.clone()));
+            }
+            self.records.push(Record::Structural {
+                source: parent.clone(),
+                target: id.clone(),
+                kind: StructuralKind::Declares,
+            });
+            scopes.push((end_byte, id));
+        }
+        Ok(())
+    }
+
+    fn node(
+        &mut self,
+        module: &str,
+        identity: String,
+        name: String,
+        kind: NodeKind,
+        declaration: Option<Location>,
+    ) -> NodeId {
+        let id = NodeId(format!("n{}", self.records.len()));
+        if matches!(kind, NodeKind::Protocol) {
+            self.protocols.insert(id.clone());
+        }
+        if matches!(kind, NodeKind::Method) {
+            self.methods.insert(id.clone());
+        }
+        self.records.push(Record::Node {
+            id: id.clone(),
+            module: module.into(),
+            identity,
+            name,
+            kind,
+            declaration,
+        });
+        id
+    }
+
+    fn finish(mut self) -> Result<Graph, Error> {
+        let lookup = |usr: &str| self.definitions.get(usr).and_then(Option::as_ref);
+        for (relation, usr, related) in self.relations {
+            let (Some(target), Some(source)) = (lookup(&usr), lookup(&related)) else {
+                continue;
+            };
+            let kind = match relation {
+                Relation::ExtendedBy => StructuralKind::Extends,
+                Relation::BaseOf
+                    if self.protocols.contains(target) && !self.protocols.contains(source) =>
+                {
+                    StructuralKind::ConformsTo
+                }
+                Relation::BaseOf => StructuralKind::Inherits,
+            };
+            self.records.push(Record::Structural {
+                source: source.clone(),
+                target: target.clone(),
+                kind,
+            });
+        }
+        for Call {
+            source,
+            location,
+            reference,
+            symbol,
+            mut reason,
+        } in self.calls
+        {
+            let mut evidence = vec![Evidence {
+                kind: EvidenceKind::Syntax,
+                detail: reference.clone(),
+                location: location.clone(),
+            }];
+            let resolved = symbol.and_then(|s| {
+                evidence.push(Evidence {
+                    kind: EvidenceKind::Index,
+                    detail: format!("call USR {}", s.usr),
+                    location: location.clone(),
+                });
+                if s.dynamic {
+                    reason = "Динамическая диспетчеризация".into();
+                    return None;
+                }
+                reason = "Нет единственного объявления с этим USR в снимке".into();
+                lookup(&s.usr)
+                    .filter(|id| self.methods.contains(*id))
+                    .cloned()
+            });
+            let (target, certainty) = match resolved {
+                Some(node) => (Target::Resolved { node }, Certainty::Established),
+                None => (
+                    Target::Unresolved { reference, reason },
+                    Certainty::Unresolved,
+                ),
+            };
+            self.records.push(Record::Execution {
+                source,
+                target,
+                kind: TransitionKind::Call,
+                location,
+                evidence,
+                certainty,
+                external_implementation: false,
+            });
+        }
+        Ok(validate(self.records.into_iter().map(|payload| {
+            Ok(Envelope {
+                version: 1,
+                payload,
+            })
+        }))?)
+    }
+}
