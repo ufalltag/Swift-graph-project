@@ -52,11 +52,14 @@ async fn analyze_sample(app: tauri::AppHandle) -> Result<AnalysisResult, String>
 fn main() {
     tauri::Builder::default()
         .manage(codex::Server::default())
+        .manage(codex::Login::default())
         .plugin(tauri_plugin_shell::init())
         .manage(agent::Agent::openai())
         .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
-            swift_graph::codex::codex_status,
+            codex::codex_status,
+            codex::login::connect_codex,
+            codex::login::cancel_codex_login,
             chat::open_chat,
             chat::ask_change,
             agent::connect_agent,

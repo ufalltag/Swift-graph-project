@@ -137,8 +137,15 @@ pub async fn connect_agent(
 }
 
 #[tauri::command]
-pub async fn choose_project(agent: State<'_, Agent>) -> Result<Option<String>, &'static str> {
-    if !agent.connected.load(Ordering::Acquire) {
+pub async fn choose_project(
+    agent: State<'_, Agent>,
+    server: State<'_, crate::codex::Server>,
+    login: State<'_, crate::codex::Login>,
+    codex: bool,
+) -> Result<Option<String>, &'static str> {
+    if codex {
+        login.check_project(&server).await?;
+    } else if !agent.connected.load(Ordering::Acquire) {
         return Err("Сначала подключите агента.");
     }
     let folder = rfd::AsyncFileDialog::new()

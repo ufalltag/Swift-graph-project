@@ -13,8 +13,8 @@ import "./style.css";
 
 const messages = {
   chatGpt: "Вход через ChatGPT выполнен.",
-  apiKey: "В Codex настроен ключ API. Для входа через ChatGPT выполните codex logout, затем codex login в Терминале.",
-  signedOut: "Вход не выполнен. В Терминале запустите codex login и выберите ChatGPT.",
+  apiKey: "В Codex настроен ключ API. Вход через ChatGPT заменит его в Codex.",
+  signedOut: "Для входа через ChatGPT откроется браузер.",
   missing: "Codex CLI не найден. Установите его через Homebrew командой brew install --cask codex в Терминале.",
   incompatible: "Эта версия Codex CLI несовместима с Swift Graph. Обновите Codex через менеджер установки. Для Homebrew выполните brew upgrade --cask codex.",
   unavailable: "Не удалось проверить Codex. Выполните codex --version и codex login status в Терминале и повторите проверку.",
@@ -22,13 +22,37 @@ const messages = {
 
 type CodexStatus = { version: string | null; state: keyof typeof messages };
 
-function Codex({ chooseApi }: { chooseApi: () => void }) {
+const preference = "codexSelected";
+
+function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () => void }) {
   const [status, setStatus] = useState<CodexStatus | null>(null);
+  const [phase, setPhase] = useState<"idle" | "connecting" | "cancelling">("idle");
+  const [error, setError] = useState("");
+  const [cancelled, setCancelled] = useState(false);
+  const pending = phase !== "idle";
+  const ready = status && ["chatGpt", "signedOut", "apiKey"].includes(status.state);
+
+  function statusText() {
+    if (phase === "cancelling") return "Отменяем вход…";
+    if (phase === "connecting") {
+      return status?.state === "chatGpt" ? "Проверяем вход…" : "Завершите вход через ChatGPT в браузере.";
+    }
+    if (cancelled) return "Вход отменён.";
+    return status ? messages[status.state] : "Проверяем версию и способ входа…";
+  }
 
   async function check() {
     setStatus(null);
+    setError("");
     try {
-      setStatus(await invoke<CodexStatus>("codex_status"));
+      const restore = localStorage.getItem(preference) === "true";
+      const result = await invoke<CodexStatus>("codex_status", { restore });
+      if (restore && result.state === "chatGpt") {
+        connected();
+        return;
+      }
+      localStorage.removeItem(preference);
+      setStatus(result);
     } catch {
       setStatus({ version: null, state: "unavailable" });
     }
@@ -36,12 +60,50 @@ function Codex({ chooseApi }: { chooseApi: () => void }) {
 
   useEffect(() => { void check(); }, []);
 
+  async function start() {
+    setError("");
+    setCancelled(false);
+    setPhase("connecting");
+    try {
+      if (await invoke<boolean>("connect_codex")) {
+        localStorage.setItem(preference, "true");
+        connected();
+      } else {
+        setCancelled(true);
+      }
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setPhase("idle");
+    }
+  }
+
+  async function cancel() {
+    setPhase("cancelling");
+    try {
+      await invoke("cancel_codex_login");
+    } catch {
+      setError("Не удалось отменить вход. Повторите попытку.");
+      setPhase("connecting");
+    }
+  }
+
   return (
     <section>
       <h1>Codex CLI{status?.version && ` ${status.version}`}</h1>
-      <p role="status">{status ? messages[status.state] : "Проверяем версию и способ входа…"}</p>
-      <button disabled={!status} onClick={check}>Проверить снова</button>
-      <button className="secondary" onClick={chooseApi}>Выбрать OpenAI API…</button>
+      <p role="status">{statusText()}</p>
+      <p id="privacy">Для описаний и чата Codex может передавать в OpenAI ваши вопросы, имена файлов и методов, связи графа и фрагменты кода. При подключении код проекта не отправляется.</p>
+      {pending ? (
+        <button disabled={phase === "cancelling"} onClick={cancel}>Отменить вход</button>
+      ) : (
+        <>
+          {ready && <button aria-describedby="privacy" onClick={start}>Подключить Codex</button>}
+          <button className={ready ? "secondary" : ""} disabled={!status}
+            onClick={() => { setCancelled(false); void check(); }}>Проверить снова</button>
+          <div><button className="secondary" disabled={!status} onClick={chooseApi}>Выбрать OpenAI API…</button></div>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
     </section>
   );
 }
@@ -76,9 +138,14 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      const path = await invoke<string | null>("choose_project");
+      const path = await invoke<string | null>("choose_project", { codex: !api });
       if (path) setFolder(path);
     } catch (reason) {
+      if (!api) {
+        localStorage.removeItem(preference);
+        setConnected(false);
+        setFolder("");
+      }
       setError(String(reason));
     } finally {
       setBusy(false);
@@ -114,17 +181,21 @@ function App() {
         <path d="M11 14v20m0-7c0-11 26 0 26-13" />
         <circle cx="11" cy="9" r="5" /><circle cx="11" cy="39" r="5" /><circle cx="37" cy="9" r="5" />
       </svg>
-      {!api ? <Codex chooseApi={chooseApi} /> : connected ? (
+      {connected ? (
         <section>
           <h1>Выберите проект</h1>
-          <p role="status">Агент OpenAI подключён. Выбор папки не запускает анализ.</p>
+          <p role="status">{api ? "Агент OpenAI подключён." : "Codex подключён через ChatGPT."} Выбор папки не запускает анализ.</p>
           {folder && <output>{folder}</output>}
           <button autoFocus disabled={busy} onClick={chooseProject}>
             {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
           </button>
-          <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
-          <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
+          {api && <>
+            <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
+            <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
+          </>}
         </section>
+      ) : !api ? (
+        <Codex chooseApi={chooseApi} connected={() => { setError(""); setConnected(true); setBusy(false); }} />
       ) : (
         <form onSubmit={submit} autoComplete="off">
           <h1>Подключение к OpenAI</h1>
@@ -136,12 +207,13 @@ function App() {
           <button disabled={busy}>{busy ? "Проверка подключения…" : "Подключить агента"}</button>
         </form>
       )}
-      {api && <button className="secondary" disabled={busy} onClick={() => {
+      {(api || connected) && <button className="secondary" disabled={busy} onClick={() => {
+        localStorage.removeItem(preference);
         setApi(false);
         setError("");
         setConnected(false);
         setFolder("");
-      }}>Вернуться к Codex</button>}
+      }}>{api ? "Вернуться к Codex" : "Сменить подключение"}</button>}
       {error && <p role="alert">{error}</p>}
     </main>
   );

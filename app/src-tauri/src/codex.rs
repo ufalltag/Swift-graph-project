@@ -5,7 +5,9 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+pub mod login;
 mod server;
+pub use login::Login;
 pub use server::{Client, Error, Server};
 
 use serde::Serialize;
@@ -183,17 +185,25 @@ async fn probe(path: Option<PathBuf>, server: &Server) -> Status {
         } else if matches!(
             status.state,
             State::ChatGpt | State::ApiKey | State::SignedOut
-        ) && server.start(&cli, Duration::from_secs(8)).await.is_err()
-        {
-            status.state = State::Unavailable;
+        ) {
+            status.state = match server.start(&cli, Duration::from_secs(8)).await {
+                Ok(client) => login::account(&client).await.unwrap_or(State::Unavailable),
+                Err(_) => State::Unavailable,
+            };
         }
     }
     status
 }
 
 #[tauri::command]
-pub async fn codex_status(server: tauri::State<'_, Server>) -> Result<Status, String> {
-    Ok(probe(executable(), &server).await)
+pub async fn codex_status(
+    server: tauri::State<'_, Server>,
+    login: tauri::State<'_, Login>,
+    restore: bool,
+) -> Result<Status, String> {
+    let status = probe(executable(), &server).await;
+    login.set_connected(restore && status.state == State::ChatGpt);
+    Ok(status)
 }
 
 #[cfg(test)]
