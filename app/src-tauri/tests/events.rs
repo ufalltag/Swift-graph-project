@@ -5,6 +5,8 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+mod support;
+
 use std::{
     collections::HashMap,
     fs,
@@ -34,6 +36,7 @@ fn control_flow() -> (PathBuf, Graph) {
 #[ignore = "run sh scripts/check-events.sh with a rebuilt Swift CLI"]
 fn control_flow_events_match_e1_through_e5() {
     let (root, graph) = control_flow();
+    support::export_graph(&graph, "events.jsonl");
     let mut store = Store::open(Path::new(":memory:")).unwrap();
     let snapshot = store.save(&root, &graph).unwrap();
     let line = |loc: &Location| {

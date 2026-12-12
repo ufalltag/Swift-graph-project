@@ -5,6 +5,8 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+mod support;
+
 use std::{collections::HashMap, fs, io::BufReader, path::Path};
 use swift_graph::{
     direct::{build, Input},
@@ -38,6 +40,7 @@ fn pinned_search_route() {
         }
     });
     let graph = build(&root, inputs).unwrap();
+    support::export_graph(&graph, "wikipedia.jsonl");
     let mut sources = HashMap::new();
     for row in graph.records() {
         if let Record::Node {

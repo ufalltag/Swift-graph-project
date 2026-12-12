@@ -1,0 +1,3 @@
+interface:
+  display_name: "Проверка Swift Graph"
+  short_description: "Сверка графа Wikipedia и контрольных Swift-примеров"
