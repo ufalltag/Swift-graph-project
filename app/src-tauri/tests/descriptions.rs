@@ -28,7 +28,7 @@ impl Drop for TestService {
 }
 
 fn server(listener: TcpListener) {
-    for attempt in 0..4 {
+    for attempt in 0..5 {
         let (mut socket, _) = listener.accept().unwrap();
         let mut reader = BufReader::new(&socket);
         let mut request = String::new();
@@ -60,18 +60,30 @@ fn server(listener: TcpListener) {
             assert_eq!(payload["response_format"]["json_schema"]["strict"], true);
             let input: Value =
                 serde_json::from_str(payload["messages"][1]["content"].as_str().unwrap()).unwrap();
-            assert_eq!(input["event"], "start");
-            assert_eq!(input["facts"][0]["code"], "finish");
-            assert_eq!(input["facts"][1]["certainty"], "possible");
-            assert_eq!(input["facts"][2]["certainty"], "unresolved");
             assert!(!payload.to_string().contains("PRIVATE"));
-            if attempt == 1 {
-                status = "503 Service Unavailable";
-                json!({"error":"private error details"})
+            if attempt == 2 {
+                assert_eq!(input["event"], "cancel");
+                assert_eq!(
+                    input["facts"],
+                    json!([{"index":0,"code":"func cancel() {}"}])
+                );
+                completion(
+                    json!({"title":"Отмена","summary":"Обработчик cancel пуст.","citations":[0]}),
+                )
             } else {
-                let answer = json!({"title":"Завершение операции","summary":"Обработчик вызывает finish. Цель receiver.open() неизвестна.",
-                    "citations":[if attempt==2 {99} else {0}]});
-                json!({"choices":[{"finish_reason":"stop","message":{"content":answer.to_string()}}]})
+                assert_eq!(input["event"], "start");
+                assert_eq!(input["facts"][0]["code"], "finish");
+                assert_eq!(input["facts"][1]["certainty"], "possible");
+                assert_eq!(input["facts"][2]["certainty"], "unresolved");
+                if attempt == 1 {
+                    status = "503 Service Unavailable";
+                    json!({"error":"private error details"})
+                } else {
+                    completion(
+                        json!({"title":"Завершение операции","summary":"Обработчик вызывает finish. Цель receiver.open() неизвестна.",
+                        "citations":[if attempt==3 {99} else {0}]}),
+                    )
+                }
             }
         };
         let body = result.to_string();
@@ -79,10 +91,14 @@ fn server(listener: TcpListener) {
     }
 }
 
-fn scenario(reader: &Snapshot) -> Value {
+fn completion(answer: Value) -> Value {
+    json!({"choices":[{"finish_reason":"stop","message":{"content":answer.to_string()}}]})
+}
+
+fn scenario(reader: &Snapshot, entry: &str) -> Value {
     reader
         .execute(Query::GetScenario {
-            id: NodeId("start".into()),
+            id: NodeId(entry.into()),
             limit: None,
             offset: None,
         })
@@ -95,7 +111,7 @@ fn retry_on_the_same_snapshot() {
     let root = std::env::temp_dir().join(format!("sg-description-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let file = root.join("Example.swift");
-    let source = "func start() { /**/ finish() } // PRIVATE";
+    let source = "func start() { /**/ finish() } // PRIVATE\nfunc cancel() {}";
     fs::write(&file, source).unwrap();
     let revision = Sha256::digest(source.as_bytes())
         .iter()
@@ -104,14 +120,21 @@ fn retry_on_the_same_snapshot() {
     let rows = include_str!("../../../fixtures/graph/example.jsonl")
         .replacen(r#""kind": "method""#, r#""kind": "event""#, 1)
         .replace("fixture-v1", &revision);
-    let graph = read_json_lines(rows.as_bytes()).unwrap();
+    let leaf = json!({"version":1,"payload":{
+        "record":"node","id":"cancel","module":"Example","identity":"syntax:cancel",
+        "name":"cancel","kind":"event","declaration":{
+            "file":"Example.swift","revision":revision,
+            "start_byte":source.find("func cancel").unwrap(),"end_byte":source.len()
+        }
+    }});
+    let graph = read_json_lines(format!("{}\n{leaf}", rows.trim_end()).as_bytes()).unwrap();
     let path = root.join("graph.sqlite");
     let mut store = Store::open(&path).unwrap();
     let id = store.save(&root, &graph).unwrap();
     let newer = store.save(&root, &graph).unwrap();
     let read = |id| Snapshot::new(Store::open_read_only(&path).unwrap(), id).unwrap();
     let reader = read(id);
-    let before = scenario(&reader);
+    let before = scenario(&reader, "start");
     assert_eq!(before["items"], json!(["start", "finish"]));
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let service = TestService(format!(
@@ -126,13 +149,26 @@ fn retry_on_the_same_snapshot() {
     tauri::async_runtime::block_on(async {
         assert!(agent.connect(Some("test-only".into())).await.unwrap());
         let run = || agent.describe_snapshot(path.clone(), id);
-        for expected in ["503", "ссылки на код"] {
+        for (expected, created, skipped) in [("503", 1, 0), ("ссылки на код", 0, 1)] {
             let report = run().await.unwrap();
             println!("{report:?}");
-            assert_eq!(report.created, 0);
+            assert_eq!(
+                (report.snapshot, report.created, report.skipped),
+                (id, created, skipped)
+            );
+            let leaf = scenario(&reader, "cancel");
+            assert_eq!(leaf["edge_count"], 0);
+            assert_eq!(leaf["description"]["title"], "Отмена");
+            assert_eq!(leaf["description"]["uncertain"], false);
+            assert_eq!(
+                leaf["description"]["sources"][0]["start_byte"],
+                source.find("func cancel").unwrap()
+            );
+            assert_eq!(scenario(&read(id), "cancel"), leaf);
             assert_eq!(report.failures.len(), 1);
+            assert_eq!(report.failures[0].0, NodeId("start".into()));
             assert!(report.failures[0].1.contains(expected));
-            assert_eq!(scenario(&reader), before);
+            assert_eq!(scenario(&reader, "start"), before);
             assert_eq!(
                 reader
                     .execute(Query::GetSource {
@@ -146,22 +182,31 @@ fn retry_on_the_same_snapshot() {
         }
         let report = run().await.unwrap();
         println!("{report:?}");
-        assert_eq!(report.created, 1);
+        assert_eq!(
+            (report.snapshot, report.created, report.skipped),
+            (id, 1, 1)
+        );
         assert!(report.failures.is_empty());
-        assert_eq!(run().await.unwrap().skipped, 1);
+        let done = run().await.unwrap();
+        assert_eq!((done.created, done.skipped), (0, 2));
+        assert!(done.failures.is_empty());
         fs::write(&file, "changed").unwrap();
         let stale = agent.describe_snapshot(path.clone(), newer).await.unwrap();
-        assert!(stale.failures[0].1.contains("Источник изменён"));
+        assert_eq!(stale.failures.len(), 2);
+        assert!(stale
+            .failures
+            .iter()
+            .all(|(_, message)| message.contains("Источник изменён")));
     });
     worker.join().unwrap();
-    let after = scenario(&reader);
+    let after = scenario(&reader, "start");
     println!("{after}");
     assert_eq!(after["description"]["title"], "Завершение операции");
     assert_eq!(after["description"]["sources"][0]["start_byte"], 20);
     assert_eq!(after["description"]["sources"][0]["end_byte"], 26);
     assert_eq!(after["description"]["uncertain"], true);
-    assert_eq!(scenario(&read(id)), after);
-    assert_eq!(scenario(&read(newer)), before);
+    assert_eq!(scenario(&read(id), "start"), after);
+    assert_eq!(scenario(&read(newer), "start"), before);
     for term in ["ЗАВЕРШЕНИЕ", "неизвестна"] {
         let hits = reader
             .execute(Query::Search {
