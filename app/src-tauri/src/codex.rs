@@ -5,6 +5,9 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+mod server;
+pub use server::{Client, Error, Server};
+
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -169,7 +172,7 @@ async fn inspect(cli: &Path, status: &mut Status) -> Result<(), State> {
     Ok(())
 }
 
-async fn probe(path: Option<PathBuf>) -> Status {
+async fn probe(path: Option<PathBuf>, server: &Server) -> Status {
     let mut status = Status {
         version: None,
         state: State::Missing,
@@ -177,14 +180,20 @@ async fn probe(path: Option<PathBuf>) -> Status {
     if let Some(cli) = path {
         if let Err(state) = inspect(&cli, &mut status).await {
             status.state = state;
+        } else if matches!(
+            status.state,
+            State::ChatGpt | State::ApiKey | State::SignedOut
+        ) && server.start(&cli, Duration::from_secs(8)).await.is_err()
+        {
+            status.state = State::Unavailable;
         }
     }
     status
 }
 
 #[tauri::command]
-pub async fn codex_status() -> Status {
-    probe(executable()).await
+pub async fn codex_status(server: tauri::State<'_, Server>) -> Result<Status, String> {
+    Ok(probe(executable(), &server).await)
 }
 
 #[cfg(test)]
@@ -234,11 +243,11 @@ mod tests {
         fs::write(&cli, "#!/bin/sh\necho codex-cli 0.1.0\n").unwrap();
         let find = || locate([PathBuf::from("."), dir.path().to_owned()]);
         assert_eq!(
-            tauri::async_runtime::block_on(probe(find())).state,
+            tauri::async_runtime::block_on(probe(find(), &Server::default())).state,
             State::Missing
         );
         fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
-        let result = tauri::async_runtime::block_on(probe(find()));
+        let result = tauri::async_runtime::block_on(probe(find(), &Server::default()));
         assert_eq!(result.version.as_deref(), Some("0.1.0"));
         assert_eq!(result.state, State::Incompatible);
     }
@@ -246,7 +255,9 @@ mod tests {
     #[test]
     #[ignore = "requires installed Codex CLI and EXPECT_CODEX_STATE"]
     fn installed_cli() {
-        let result = tauri::async_runtime::block_on(codex_status());
+        let server = Server::default();
+        let result = tauri::async_runtime::block_on(probe(executable(), &server));
+        server.on_exit();
         let serialized = serde_json::to_value(result).unwrap();
         println!("{serialized}");
         assert_eq!(serialized["state"], env::var("EXPECT_CODEX_STATE").unwrap());

@@ -8,7 +8,7 @@
 // Manual window test. Only this executable uses loopback and an isolated Keychain item.
 #[path = "agent_window/change.rs"]
 mod change;
-use swift_graph::{agent, chat};
+use swift_graph::{agent, chat, codex};
 
 use security_framework::passwords::{delete_generic_password, get_generic_password};
 use std::{
@@ -68,6 +68,7 @@ fn main() {
     let service = format!("dev.ufalltag.swiftgraph.test.{}", std::process::id());
     let test_service = service.clone();
     tauri::Builder::default()
+        .manage(codex::Server::default())
         .manage(agent::Agent::new(service, &base))
         .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
@@ -85,8 +86,9 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .unwrap()
-        .run(move |_, event| {
+        .run(move |app, event| {
             if let tauri::RunEvent::Exit = event {
+                app.state::<codex::Server>().on_exit();
                 if let Some(path) = &database {
                     std::fs::remove_file(path).unwrap();
                 }

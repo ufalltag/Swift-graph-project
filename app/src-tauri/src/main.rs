@@ -5,7 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-use swift_graph::{agent, chat};
+use swift_graph::{agent, chat, codex};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -51,6 +51,7 @@ async fn analyze_sample(app: tauri::AppHandle) -> Result<AnalysisResult, String>
 
 fn main() {
     tauri::Builder::default()
+        .manage(codex::Server::default())
         .plugin(tauri_plugin_shell::init())
         .manage(agent::Agent::openai())
         .manage(std::sync::Arc::new(chat::Chat::default()))
@@ -63,6 +64,11 @@ fn main() {
             agent::describe_scenarios,
             analyze_sample
         ])
-        .run(tauri::generate_context!())
-        .expect("Не удалось запустить Swift Graph");
+        .build(tauri::generate_context!())
+        .expect("Не удалось запустить Swift Graph")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<codex::Server>().on_exit();
+            }
+        });
 }
