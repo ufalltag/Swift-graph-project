@@ -5,7 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-mod agent;
+use swift_graph::agent;
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -52,13 +52,11 @@ async fn analyze_sample(app: tauri::AppHandle) -> Result<AnalysisResult, String>
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
-        .manage(agent::Agent::new(
-            "dev.ufalltag.swiftgraph.openai".into(),
-            "https://api.openai.com",
-        ))
+        .manage(agent::Agent::openai())
         .invoke_handler(tauri::generate_handler![
             agent::connect_agent,
             agent::choose_project,
+            agent::describe_scenarios,
             analyze_sample
         ])
         .run(tauri::generate_context!())

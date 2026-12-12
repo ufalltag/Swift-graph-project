@@ -6,8 +6,7 @@
 //
 
 // Manual window test. Only this executable uses loopback and an isolated Keychain item.
-#[path = "../src/agent.rs"]
-mod agent;
+use swift_graph::agent;
 
 use security_framework::passwords::{delete_generic_password, get_generic_password};
 use std::{

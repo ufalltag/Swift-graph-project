@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+use crate::description::Description;
 use crate::{
     graph::{Graph, NodeId, Record},
     scenario::Traversal,
@@ -12,6 +13,7 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::{cell::RefCell, collections::HashMap};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -71,6 +73,12 @@ pub struct Snapshot {
     store: Store,
     id: i64,
     graph: Graph,
+    index: RefCell<DescriptionIndex>,
+}
+
+struct DescriptionIndex {
+    version: i64,
+    descriptions: HashMap<NodeId, Description>,
 }
 
 fn page_limit(limit: Option<u32>) -> Result<u32, QueryError> {
@@ -95,8 +103,32 @@ fn page(items: impl Iterator<Item = Value>, limit: u32, offset: u32) -> Value {
 impl Snapshot {
     pub fn new(store: Store, id: i64) -> Result<Self, StoreError> {
         let graph = store.graph(id)?;
-        store.index_names(&graph)?;
-        Ok(Self { store, id, graph })
+        let version = store.data_version()?;
+        let descriptions = store.descriptions(id)?;
+        store.index_names(&graph, &descriptions)?;
+        Ok(Self {
+            store,
+            id,
+            graph,
+            index: RefCell::new(DescriptionIndex {
+                version,
+                descriptions,
+            }),
+        })
+    }
+
+    fn refresh(&self) -> Result<(), StoreError> {
+        let version = self.store.data_version()?;
+        if self.index.borrow().version != version {
+            let descriptions = self.store.descriptions(self.id)?;
+            let mut index = self.index.borrow_mut();
+            if index.descriptions.len() != descriptions.len() {
+                self.store.index_names(&self.graph, &descriptions)?;
+                index.descriptions = descriptions;
+            }
+            index.version = version;
+        }
+        Ok(())
     }
 
     pub fn execute(&self, query: Query) -> Result<Value, QueryError> {
@@ -112,6 +144,8 @@ impl Snapshot {
                 }
                 let offset = offset.unwrap_or_default();
                 let limit = page_limit(limit)?;
+                self.refresh()?;
+                let index_data = self.index.borrow();
                 let indices = self.store.search_names(&needle, limit + 1, offset)?;
                 let hits = indices.into_iter().filter_map(|index| {
                     match &self.graph.records()[index].payload {
@@ -121,7 +155,16 @@ impl Snapshot {
                             module,
                             kind,
                             ..
-                        } => Some(json!({"id":id,"name":name,"module":module,"kind":kind})),
+                        } => {
+                            let mut hit = json!({"id":id,"name":name,"module":module,"kind":kind});
+                            if let Some(d) = index_data.descriptions.get(id) {
+                                hit["title"] = json!(d.title);
+                                hit["summary"] = json!(d.summary);
+                                hit["uncertain"] = json!(d.uncertain);
+                                hit["truncated"] = json!(d.truncated);
+                            }
+                            Some(hit)
+                        }
                         _ => None,
                     }
                 });
@@ -141,6 +184,10 @@ impl Snapshot {
                     limit,
                     offset,
                 );
+                self.refresh()?;
+                if let Some(d) = self.index.borrow().descriptions.get(&id) {
+                    result["description"] = json!(d);
+                }
                 result["entry"] = json!(scenario.entry);
                 result["edge_count"] = json!(scenario.edges.len());
                 result

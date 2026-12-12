@@ -14,7 +14,7 @@ use std::{
 };
 use tauri::{async_runtime::spawn_blocking, State};
 
-const MODEL: &str = "gpt-5-mini";
+pub(crate) const MODEL: &str = "gpt-5-mini";
 const ACCOUNT: &str = "OpenAI";
 const KEYCHAIN_ERROR: &str =
     "Нет доступа к Связке ключей macOS. Проверьте разрешения и повторите попытку.";
@@ -24,15 +24,22 @@ const INVALID_RESPONSE: &str = "OpenAI не подтвердил доступ к
 
 pub struct Agent {
     service: String,
-    endpoint: String,
+    pub(crate) base: String,
     connected: AtomicBool,
 }
 
 impl Agent {
+    pub fn openai() -> Self {
+        Self::new(
+            "dev.ufalltag.swiftgraph.openai".into(),
+            "https://api.openai.com",
+        )
+    }
+
     pub fn new(service: String, base: &str) -> Self {
         Self {
             service,
-            endpoint: format!("{base}/v1/models/{MODEL}"),
+            base: base.to_owned(),
             connected: AtomicBool::new(false),
         }
     }
@@ -46,7 +53,7 @@ impl Agent {
             .timeout(Duration::from_secs(15))
             .build()
             .map_err(|_| NETWORK_ERROR)?
-            .get(&self.endpoint)
+            .get(format!("{}/v1/models/{MODEL}", self.base))
             .bearer_auth(key)
             .send()
             .await
@@ -77,10 +84,33 @@ impl Agent {
         }
     }
 
-    pub(crate) async fn connect(&self, key: Option<String>) -> Result<bool, &'static str> {
-        self.connected.store(false, Ordering::Release);
+    async fn saved_key(&self) -> Result<Option<String>, &'static str> {
         let service = self.service.clone();
+        let bytes = match spawn_blocking(move || get_generic_password(&service, ACCOUNT))
+            .await
+            .map_err(|_| KEYCHAIN_ERROR)?
+        {
+            Ok(bytes) => bytes,
+            Err(error) if error.code() == -25300 => return Ok(None), // errSecItemNotFound
+            Err(_) => return Err(KEYCHAIN_ERROR),
+        };
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| KEYCHAIN_ERROR)
+    }
+
+    pub(crate) async fn connected_key(&self) -> Result<String, &'static str> {
+        let message = "Сначала подключите агента.";
+        if !self.connected.load(Ordering::Acquire) {
+            return Err(message);
+        }
+        self.saved_key().await?.ok_or(message)
+    }
+
+    pub async fn connect(&self, key: Option<String>) -> Result<bool, &'static str> {
+        self.connected.store(false, Ordering::Release);
         if let Some(key) = key {
+            let service = self.service.clone();
             let key = key.trim().to_owned();
             self.verify(&key).await?;
             spawn_blocking(move || set_generic_password(&service, ACCOUNT, key.as_bytes()))
@@ -88,15 +118,9 @@ impl Agent {
                 .map_err(|_| KEYCHAIN_ERROR)?
                 .map_err(|_| KEYCHAIN_ERROR)?;
         } else {
-            let bytes = match spawn_blocking(move || get_generic_password(&service, ACCOUNT))
-                .await
-                .map_err(|_| KEYCHAIN_ERROR)?
-            {
-                Ok(bytes) => bytes,
-                Err(error) if error.code() == -25300 => return Ok(false), // errSecItemNotFound
-                Err(_) => return Err(KEYCHAIN_ERROR),
+            let Some(saved) = self.saved_key().await? else {
+                return Ok(false);
             };
-            let saved = String::from_utf8(bytes).map_err(|_| KEYCHAIN_ERROR)?;
             self.verify(&saved).await?;
         }
         self.connected.store(true, Ordering::Release);
@@ -130,4 +154,22 @@ pub async fn choose_project(agent: State<'_, Agent>) -> Result<Option<String>, &
                 .ok_or("Путь к проекту должен быть в UTF-8.")
         })
         .transpose()
+}
+
+#[tauri::command]
+pub async fn describe_scenarios(
+    app: tauri::AppHandle,
+    agent: State<'_, Agent>,
+    snapshot: i64,
+) -> Result<crate::description::Report, String> {
+    use tauri::Manager;
+    let database = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("graph.sqlite");
+    agent
+        .describe_snapshot(database, snapshot)
+        .await
+        .map_err(|e| e.to_string())
 }

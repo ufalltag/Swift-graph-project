@@ -5,6 +5,8 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
+pub mod agent;
+pub mod description;
 pub mod direct;
 pub mod geko;
 pub mod graph;

@@ -16,8 +16,8 @@ use swift_graph::{query::Snapshot, store::Store};
 fn tools() -> Value {
     let mut list = Vec::new();
     let definitions = [
-        ("search","Find nodes by name substring. An event name identifies a scenario.","query"),
-        ("get_scenario","List reachable node IDs in breadth-first order from an event or other node.","id"),
+        ("search","Find nodes by name, scenario title or summary substring. Event IDs identify scenarios.","query"),
+        ("get_scenario","Get the scenario description and sources when available, plus reachable IDs in breadth-first order.","id"),
         ("get_node","Read a node by ID.","id"),
         ("get_neighbors","Read edges with evidence and edge_id. Defaults to outgoing.","id"),
         ("get_source","Read verified call text by execution edge_id. Offset and limit count Unicode characters.","edge_id"),

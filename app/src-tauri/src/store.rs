@@ -5,10 +5,13 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-use crate::graph::{Envelope, Graph, NodeId, Record, Target};
+use crate::{
+    description::Description,
+    graph::{Envelope, Graph, Location, NodeId, Record, Target},
+};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use sha2::{Digest, Sha256};
-use std::{fs, path::Path};
+use std::{collections::HashMap, fs, path::Path};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -51,18 +54,66 @@ impl Store {
         )?))
     }
 
-    pub(crate) fn index_names(&self, graph: &Graph) -> Result<()> {
-        self.0.execute_batch(
-            "CREATE VIRTUAL TABLE temp.names USING fts5(name, tokenize='trigram')",
-        )?;
-        let mut insert = self
+    pub(crate) fn save_description(
+        &self,
+        snapshot: i64,
+        entry: &NodeId,
+        description: &Description,
+    ) -> Result<bool> {
+        Ok(self.0.execute(
+            "INSERT INTO descriptions(snapshot,entry,body) VALUES (?,?,?)
+            ON CONFLICT(snapshot,entry) DO NOTHING",
+            params![snapshot, entry.0, serde_json::to_string(description)?],
+        )? == 1)
+    }
+
+    pub(crate) fn descriptions(&self, snapshot: i64) -> Result<HashMap<NodeId, Description>> {
+        let mut result = HashMap::new();
+        // A read-only MCP session may still be using a database created before 6.3.
+        if !self.0.table_exists(None, "descriptions")? {
+            return Ok(result);
+        }
+        let mut stmt = self
             .0
-            .prepare("INSERT INTO temp.names(rowid,name) VALUES (?,?)")?;
+            .prepare("SELECT entry,body FROM descriptions WHERE snapshot=?")?;
+        let mut rows = stmt.query([snapshot])?;
+        while let Some(row) = rows.next()? {
+            result.insert(
+                NodeId(row.get(0)?),
+                serde_json::from_str(&row.get::<_, String>(1)?)?,
+            );
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn data_version(&self) -> Result<i64> {
+        Ok(self
+            .0
+            .query_row("PRAGMA main.data_version", [], |row| row.get(0))?)
+    }
+
+    pub(crate) fn index_names(
+        &self,
+        graph: &Graph,
+        descriptions: &HashMap<NodeId, Description>,
+    ) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        tx.execute_batch(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS temp.names USING fts5(name, tokenize='trigram');
+             DELETE FROM temp.names;",
+        )?;
+        let mut insert = tx.prepare("INSERT INTO temp.names(rowid,name) VALUES (?,?)")?;
         for (index, row) in graph.records().iter().enumerate() {
-            if let Record::Node { name, .. } = &row.payload {
-                insert.execute(params![index, name.to_lowercase()])?;
+            if let Record::Node { id, name, .. } = &row.payload {
+                let mut text = name.to_lowercase();
+                if let Some(d) = descriptions.get(id) {
+                    text.push_str(&format!("\n{}\n{}", d.title, d.summary).to_lowercase());
+                }
+                insert.execute(params![index, text])?;
             }
         }
+        drop(insert);
+        tx.commit()?;
         Ok(())
     }
 
@@ -113,6 +164,11 @@ impl Store {
              );
              CREATE INDEX IF NOT EXISTS outgoing ON records(snapshot,source);
              CREATE INDEX IF NOT EXISTS incoming ON records(snapshot,target);
+             CREATE TABLE IF NOT EXISTS descriptions(
+               snapshot INTEGER NOT NULL, entry TEXT NOT NULL, body TEXT NOT NULL,
+               PRIMARY KEY(snapshot,entry),
+               FOREIGN KEY(snapshot,entry) REFERENCES records(snapshot,node)
+             );
              COMMIT;",
         )?;
         Ok(Self(connection))
@@ -205,9 +261,24 @@ impl Store {
         let Record::Execution { location, .. } = record.payload else {
             return Err(StoreError::NoCallLocation);
         };
-        let root = Path::new(&root);
+        Self::verified_file(Path::new(&root), &location)
+    }
+
+    pub(crate) fn snippet(&self, snapshot: i64, location: &Location) -> Result<(String, bool)> {
+        let root: String =
+            self.0
+                .query_row("SELECT root FROM snapshots WHERE id=?", [snapshot], |row| {
+                    row.get(0)
+                })?;
+        let (text, range) = Self::verified_file(Path::new(&root), location)?;
+        let mut chars = text[range].chars();
+        let code = chars.by_ref().take(240).collect();
+        Ok((code, chars.next().is_some()))
+    }
+
+    fn verified_file(root: &Path, location: &Location) -> Result<(String, std::ops::Range<usize>)> {
         let path = root
-            .join(location.file)
+            .join(&location.file)
             .canonicalize()
             .map_err(|_| StoreError::RevisionUnavailable)?;
         if !path.starts_with(root) {
