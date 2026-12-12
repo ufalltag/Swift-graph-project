@@ -14,6 +14,8 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum StoreError {
     #[error(transparent)]
+    InvalidGraph(#[from] crate::graph::ReadError),
+    #[error(transparent)]
     Database(#[from] rusqlite::Error),
     #[error(transparent)]
     Record(#[from] serde_json::Error),
@@ -42,6 +44,62 @@ pub enum Direction {
 }
 
 impl Store {
+    pub fn open_read_only(path: &Path) -> Result<Self> {
+        Ok(Self(Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?))
+    }
+
+    pub(crate) fn index_names(&self, graph: &Graph) -> Result<()> {
+        self.0.execute_batch(
+            "CREATE VIRTUAL TABLE temp.names USING fts5(name, tokenize='trigram')",
+        )?;
+        let mut insert = self
+            .0
+            .prepare("INSERT INTO temp.names(rowid,name) VALUES (?,?)")?;
+        for (index, row) in graph.records().iter().enumerate() {
+            if let Record::Node { name, .. } = &row.payload {
+                insert.execute(params![index, name.to_lowercase()])?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn search_names(&self, needle: &str, limit: u32, offset: u32) -> Result<Vec<usize>> {
+        // Trigrams cannot match one- or two-character names.
+        let (predicate, value) = if needle.chars().count() < 3 {
+            ("instr(name, ?)", needle.to_owned())
+        } else {
+            (
+                "names MATCH ?",
+                format!("\"{}\"", needle.replace('"', "\"\"")),
+            )
+        };
+        let mut stmt = self.0.prepare(&format!(
+            "SELECT rowid FROM temp.names WHERE {predicate} ORDER BY rowid LIMIT ? OFFSET ?"
+        ))?;
+        let rows = stmt.query_map(params![value, limit, offset], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn graph(&self, snapshot: i64) -> Result<Graph> {
+        self.0.query_row(
+            "SELECT id FROM snapshots WHERE id=?",
+            [snapshot],
+            |_| Ok(()),
+        )?;
+        let mut stmt = self
+            .0
+            .prepare("SELECT envelope FROM records WHERE snapshot=? ORDER BY id")?;
+        let mut rows = stmt.query([snapshot])?;
+        let mut records = Vec::new();
+        while let Some(row) = rows.next()? {
+            records.push(serde_json::from_str(&row.get::<_, String>(0)?)?);
+        }
+        Ok(crate::graph::validate(records.into_iter().map(Ok))?)
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         let connection = Connection::open(path)?;
         connection.execute_batch(
@@ -87,16 +145,27 @@ impl Store {
         id: &NodeId,
         direction: Direction,
     ) -> Result<Vec<StoredEdge>> {
+        self.edge_page(snapshot, id, direction, i64::MAX, 0)
+    }
+
+    pub(crate) fn edge_page(
+        &self,
+        snapshot: i64,
+        id: &NodeId,
+        direction: Direction,
+        limit: i64,
+        offset: u32,
+    ) -> Result<Vec<StoredEdge>> {
         let sql = match direction {
             Direction::Incoming => {
-                "SELECT id,envelope FROM records WHERE snapshot=? AND target=? ORDER BY id"
+                "SELECT id,envelope FROM records WHERE snapshot=? AND target=? ORDER BY id LIMIT ? OFFSET ?"
             }
             Direction::Outgoing => {
-                "SELECT id,envelope FROM records WHERE snapshot=? AND source=? ORDER BY id"
+                "SELECT id,envelope FROM records WHERE snapshot=? AND source=? ORDER BY id LIMIT ? OFFSET ?"
             }
         };
         let mut stmt = self.0.prepare(sql)?;
-        let mut rows = stmt.query(params![snapshot, id.0])?;
+        let mut rows = stmt.query(params![snapshot, id.0, limit, offset])?;
         let mut edges = Vec::new();
         while let Some(row) = rows.next()? {
             edges.push(StoredEdge {

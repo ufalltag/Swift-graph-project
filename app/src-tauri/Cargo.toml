@@ -6,6 +6,7 @@
 #
 
 [package]
+default-run = "swift-graph"
 name = "swift-graph"
 version = "0.1.0"
 description = "Swift Graph desktop shell"
