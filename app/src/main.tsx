@@ -5,45 +5,81 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
-import { useState } from "react";
 import "./style.css";
 
-type AnalysisResult = {
-  version: number;
-  methodName?: string;
-  diagnostic?: string;
-};
-
 function App() {
-  const [result, setResult] = useState<AnalysisResult | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [folder, setFolder] = useState("");
+  const keyField = useRef<HTMLInputElement>(null);
 
-  async function analyze() {
+  async function connect(key: string | null) {
     setBusy(true);
-    setResult(null);
+    setError("");
     try {
-      setResult(await invoke<AnalysisResult>("analyze_sample"));
-    } catch (error) {
-      setResult({ version: 1, diagnostic: String(error) });
+      setConnected(await invoke<boolean>("connect_agent", { key }));
+    } catch (reason) {
+      setError(String(reason));
     } finally {
       setBusy(false);
     }
   }
 
+  useEffect(() => { void connect(null); }, []);
+
+  async function chooseProject() {
+    setBusy(true);
+    setError("");
+    try {
+      const path = await invoke<string | null>("choose_project");
+      if (path) setFolder(path);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const field = keyField.current;
+    if (!field || busy) return;
+    void connect(field.value);
+    field.value = "";
+  }
+
   return (
     <main>
-      <h1>Swift Graph</h1>
-      <p>Проверка связи с анализатором на BridgeSample.swift</p>
-      <button type="button" onClick={analyze} disabled={busy}>
-        {busy ? "Анализ…" : "Проверить метод"}
-      </button>
-      <output aria-live="polite">
-        {result?.methodName && <span>Метод: <strong>{result.methodName}</strong></span>}
-        {result?.diagnostic && <span>Диагностика: {result.diagnostic}</span>}
-      </output>
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor"
+        strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+        <path d="M11 14v20m0-7c0-11 26 0 26-13" />
+        <circle cx="11" cy="9" r="5" /><circle cx="11" cy="39" r="5" /><circle cx="37" cy="9" r="5" />
+      </svg>
+      {connected ? (
+        <section>
+          <h1>Выберите проект</h1>
+          <p role="status">Агент OpenAI подключён. Выбор папки не запускает анализ.</p>
+          {folder && <output>{folder}</output>}
+          <button autoFocus disabled={busy} onClick={chooseProject}>
+            {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
+          </button>
+        </section>
+      ) : (
+        <form onSubmit={submit} autoComplete="off">
+          <h1>Подключение к OpenAI</h1>
+          <p id="privacy">Для описания сценариев и ответов в чате Swift Graph может отправлять в OpenAI ваши вопросы, имена файлов и методов, связи графа и фрагменты исходного кода.</p>
+          <label htmlFor="key">Ключ API OpenAI</label>
+          <input ref={keyField} id="key" type="password" autoComplete="off" spellCheck={false}
+            required disabled={busy} aria-describedby="privacy storage" />
+          <p id="storage">При подключении проверяется только доступ к модели. Ключ сохранится в Связке ключей macOS.</p>
+          <button disabled={busy}>{busy ? "Проверка подключения…" : "Подключить агента"}</button>
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
     </main>
   );
 }

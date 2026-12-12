@@ -5,12 +5,30 @@
  *  Created by Fayrushin Tagir on 2026-12-11.
  */
 
-:root { font-family: -apple-system, BlinkMacSystemFont, sans-serif; color-scheme: light dark; }
-body { margin: 0; }
-main { max-width: 34rem; margin: 4rem auto; padding: 0 1.5rem; }
-h1 { font-size: 1.8rem; margin: 0 0 0.75rem; }
-p { color: color-mix(in srgb, currentColor 70%, transparent); }
-button { font: inherit; padding: 0.65rem 1rem; border-radius: 0.5rem; cursor: pointer; }
-button:disabled { cursor: progress; opacity: 0.6; }
-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-output { display: block; min-height: 1.5rem; margin-top: 1.5rem; }
+:root {
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, sans-serif;
+  color-scheme: light dark;
+  --accent: light-dark(#075fc9, #67adff);
+  --secondary: light-dark(#51545b, #bfc2c9);
+}
+body { margin: 0; background: light-dark(white, #1d1d1f); color: light-dark(#191b20, #f5f5f7); }
+#root { min-height: 100vh; display: grid; place-items: center; }
+main { width: min(460px, calc(100% - 48px)); min-width: 0; padding: 24px 0; }
+svg { display: block; color: var(--accent); margin: 0 0 14px; }
+h1 { margin: 0; font-size: 1.65rem; line-height: 1.2; letter-spacing: -0.02em; }
+p { color: var(--secondary); margin: 10px 0 22px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+input, button { font: inherit; border-radius: 9px; box-sizing: border-box; min-height: 48px; }
+input {
+  display: block; padding: 8px 12px; width: 100%; color: inherit;
+  background: light-dark(white, #29292c); border: 1px solid light-dark(#85858a, #86868b);
+}
+#storage { font-size: 0.9rem; margin: 8px 0 20px; }
+button { padding: 10px 20px; font-weight: 600; border: 0; background: #0864cf; color: white; }
+button:enabled:hover { background: #0758b6; }
+button:enabled:active { background: #08468c; }
+button:disabled { opacity: 0.7; cursor: progress; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+[role="alert"] { color: light-dark(#b32119, #ff918c); margin: 12px 0 0; }
+output { display: block; overflow-wrap: anywhere; margin: 0 0 18px; font-family: ui-monospace, monospace; }
+@media (max-width: 480px) { button { width: 100%; } }

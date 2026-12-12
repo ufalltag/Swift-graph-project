@@ -1,0 +1,133 @@
+//
+//  agent.rs
+//  Swift Graph
+//
+//  Created by Fayrushin Tagir on 2026-12-12.
+//
+
+use reqwest::{redirect::Policy, Client, StatusCode};
+use security_framework::passwords::{get_generic_password, set_generic_password};
+use serde::Deserialize;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+use tauri::{async_runtime::spawn_blocking, State};
+
+const MODEL: &str = "gpt-5-mini";
+const ACCOUNT: &str = "OpenAI";
+const KEYCHAIN_ERROR: &str =
+    "Нет доступа к Связке ключей macOS. Проверьте разрешения и повторите попытку.";
+const NETWORK_ERROR: &str =
+    "Не удалось связаться с OpenAI. Проверьте интернет и повторите попытку.";
+const INVALID_RESPONSE: &str = "OpenAI не подтвердил доступ к модели. Повторите попытку.";
+
+pub struct Agent {
+    service: String,
+    endpoint: String,
+    connected: AtomicBool,
+}
+
+impl Agent {
+    pub fn new(service: String, base: &str) -> Self {
+        Self {
+            service,
+            endpoint: format!("{base}/v1/models/{MODEL}"),
+            connected: AtomicBool::new(false),
+        }
+    }
+
+    async fn verify(&self, key: &str) -> Result<(), &'static str> {
+        if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err("Введите ключ API без пробелов.");
+        }
+        let response = Client::builder()
+            .redirect(Policy::none())
+            .timeout(Duration::from_secs(15))
+            .build()
+            .map_err(|_| NETWORK_ERROR)?
+            .get(&self.endpoint)
+            .bearer_auth(key)
+            .send()
+            .await
+            .map_err(|_| NETWORK_ERROR)?;
+        match response.status() {
+            StatusCode::OK => {
+                #[derive(Deserialize)]
+                struct Model {
+                    id: String,
+                    object: String,
+                }
+                let model: Model = response.json().await.map_err(|_| INVALID_RESPONSE)?;
+                if model.id != MODEL || model.object != "model" {
+                    return Err(INVALID_RESPONSE);
+                }
+                Ok(())
+            }
+            StatusCode::UNAUTHORIZED => {
+                Err("OpenAI отклонил ключ. Проверьте его и повторите попытку.")
+            }
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {
+                Err("Этот ключ не даёт доступа к модели. Проверьте разрешения в OpenAI.")
+            }
+            StatusCode::TOO_MANY_REQUESTS => {
+                Err("Достигнут лимит запросов OpenAI. Попробуйте позже.")
+            }
+            _ => Err(INVALID_RESPONSE),
+        }
+    }
+
+    pub(crate) async fn connect(&self, key: Option<String>) -> Result<bool, &'static str> {
+        self.connected.store(false, Ordering::Release);
+        let service = self.service.clone();
+        if let Some(key) = key {
+            let key = key.trim().to_owned();
+            self.verify(&key).await?;
+            spawn_blocking(move || set_generic_password(&service, ACCOUNT, key.as_bytes()))
+                .await
+                .map_err(|_| KEYCHAIN_ERROR)?
+                .map_err(|_| KEYCHAIN_ERROR)?;
+        } else {
+            let bytes = match spawn_blocking(move || get_generic_password(&service, ACCOUNT))
+                .await
+                .map_err(|_| KEYCHAIN_ERROR)?
+            {
+                Ok(bytes) => bytes,
+                Err(error) if error.code() == -25300 => return Ok(false), // errSecItemNotFound
+                Err(_) => return Err(KEYCHAIN_ERROR),
+            };
+            let saved = String::from_utf8(bytes).map_err(|_| KEYCHAIN_ERROR)?;
+            self.verify(&saved).await?;
+        }
+        self.connected.store(true, Ordering::Release);
+        Ok(true)
+    }
+}
+
+#[tauri::command]
+pub async fn connect_agent(
+    agent: State<'_, Agent>,
+    key: Option<String>,
+) -> Result<bool, &'static str> {
+    agent.connect(key).await
+}
+
+#[tauri::command]
+pub async fn choose_project(agent: State<'_, Agent>) -> Result<Option<String>, &'static str> {
+    if !agent.connected.load(Ordering::Acquire) {
+        return Err("Сначала подключите агента.");
+    }
+    let folder = rfd::AsyncFileDialog::new()
+        .set_title("Выберите папку проекта Swift")
+        .pick_folder()
+        .await;
+    folder
+        .map(|handle| {
+            handle
+                .path()
+                .to_str()
+                .map(str::to_owned)
+                .ok_or("Путь к проекту должен быть в UTF-8.")
+        })
+        .transpose()
+}
