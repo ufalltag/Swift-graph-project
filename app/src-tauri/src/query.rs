@@ -101,6 +101,13 @@ fn page(items: impl Iterator<Item = Value>, limit: u32, offset: u32) -> Value {
 }
 
 impl Snapshot {
+    pub(crate) fn source_line(
+        &self,
+        location: &crate::graph::Location,
+    ) -> Result<(usize, String), StoreError> {
+        self.store.source_line(self.id, location)
+    }
+
     pub fn new(store: Store, id: i64) -> Result<Self, StoreError> {
         let graph = store.graph(id)?;
         let version = store.data_version()?;
@@ -247,4 +254,35 @@ impl Snapshot {
             .ok_or(QueryError::UnknownNode)?
             .payload)
     }
+}
+
+pub fn tools() -> Vec<Value> {
+    let mut list = Vec::new();
+    let definitions = [
+        ("search","Find nodes by name, scenario title or summary substring. Event IDs identify scenarios.","query"),
+        ("get_scenario","Get the scenario description and sources when available, plus reachable IDs in breadth-first order.","id"),
+        ("get_node","Read a node by ID.","id"),
+        ("get_neighbors","Read edges with evidence and edge_id. Defaults to outgoing.","id"),
+        ("get_source","Read verified call text by execution edge_id. Offset and limit count Unicode characters.","edge_id"),
+    ];
+    for (name, description, key) in definitions {
+        let mut properties = json!({});
+        properties[key] = if key == "edge_id" {
+            json!({"type":"integer"})
+        } else {
+            json!({"type":"string"})
+        };
+        if name != "get_node" {
+            let maximum = if name == "get_source" { 4096 } else { 50 };
+            properties["limit"] = json!({"type":"integer","minimum":1,"maximum":maximum});
+            properties["offset"] = json!({"type":"integer","minimum":0,"description":"Start at 0, then use next_offset until null."});
+        }
+        if name == "get_neighbors" {
+            properties["direction"] = json!({"type":"string","enum":["incoming","outgoing"]});
+        }
+        list.push(json!({"name":name,"description":description,"inputSchema":{
+            "type":"object","properties":properties,"required":[key],"additionalProperties":false
+        }}));
+    }
+    list
 }

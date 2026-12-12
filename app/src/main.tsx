@@ -8,9 +8,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
+import { Chat, type Project } from "./Chat";
 import "./style.css";
 
 function App() {
+  const [project, setProject] = useState<Project | null>(null);
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -44,6 +46,18 @@ function App() {
     }
   }
 
+  async function openChat() {
+    setBusy(true);
+    setError("");
+    try {
+      setProject(await invoke<Project | null>("open_chat"));
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
     const field = keyField.current;
@@ -51,6 +65,8 @@ function App() {
     void connect(field.value);
     field.value = "";
   }
+
+  if (project) return <Chat project={project} close={() => setProject(null)} />;
 
   return (
     <main>
@@ -67,6 +83,8 @@ function App() {
           <button autoFocus disabled={busy} onClick={chooseProject}>
             {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
           </button>
+          <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
+          <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
         </section>
       ) : (
         <form onSubmit={submit} autoComplete="off">

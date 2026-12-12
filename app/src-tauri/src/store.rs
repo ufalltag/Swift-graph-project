@@ -134,6 +134,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    pub(crate) fn latest(&self) -> Result<(i64, String)> {
+        Ok(self.0.query_row(
+            "SELECT id,root FROM snapshots ORDER BY id DESC LIMIT 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?)
+    }
+
     pub fn graph(&self, snapshot: i64) -> Result<Graph> {
         self.0.query_row(
             "SELECT id FROM snapshots WHERE id=?",
@@ -240,7 +248,25 @@ impl Store {
     /// One-based line number and the whole first line of the call expression.
     pub fn call_line(&self, snapshot: i64, edge: i64) -> Result<(usize, String)> {
         let (text, range) = self.call_file(snapshot, edge)?;
-        let before = &text[..range.start];
+        Self::line_at(&text, range.start)
+    }
+
+    pub(crate) fn source_line(
+        &self,
+        snapshot: i64,
+        location: &Location,
+    ) -> Result<(usize, String)> {
+        let root: String =
+            self.0
+                .query_row("SELECT root FROM snapshots WHERE id=?", [snapshot], |row| {
+                    row.get(0)
+                })?;
+        let (text, range) = Self::verified_file(Path::new(&root), location)?;
+        Self::line_at(&text, range.start)
+    }
+
+    fn line_at(text: &str, start_byte: usize) -> Result<(usize, String)> {
+        let before = &text[..start_byte];
         let number = before.bytes().filter(|&b| b == b'\n').count() + 1;
         let start = before.rfind('\n').map_or(0, |i| i + 1);
         let line = text[start..]

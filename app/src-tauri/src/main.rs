@@ -5,7 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-use swift_graph::agent;
+use swift_graph::{agent, chat};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -53,7 +53,10 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(agent::Agent::openai())
+        .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
+            chat::open_chat,
+            chat::ask_change,
             agent::connect_agent,
             agent::choose_project,
             agent::describe_scenarios,

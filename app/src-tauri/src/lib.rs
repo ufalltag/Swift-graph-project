@@ -6,6 +6,7 @@
 //
 
 pub mod agent;
+pub mod chat;
 pub mod description;
 pub mod direct;
 pub mod geko;
