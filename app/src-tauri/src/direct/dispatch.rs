@@ -46,11 +46,15 @@ pub(super) struct Locals {
 }
 
 pub(super) struct Binding {
-    usr: String,
-    evidence: Evidence,
+    pub usr: String,
+    pub evidence: Evidence,
 }
 
 impl Locals {
+    pub fn receiver(&mut self, pos: u64, block: i64, name: &str) {
+        self.receivers.insert(pos, (block, name.into()));
+    }
+
     pub fn add(&mut self, fact: Observation) {
         match fact {
             Observation::Receiver {
@@ -176,6 +180,13 @@ impl Dispatch {
             }
         }
         result
+    }
+
+    pub fn owned_by(&self, method: &NodeId, usr: &str, builder: &Builder) -> bool {
+        self.owners.get(method).is_some_and(|owner| {
+            builder.definitions.get(usr).and_then(Option::as_ref)
+                == Some(self.extensions.get(owner).unwrap_or(owner))
+        })
     }
 
     pub fn requirement(&self, id: &NodeId, protocols: &HashSet<NodeId>) -> bool {

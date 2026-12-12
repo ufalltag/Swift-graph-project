@@ -18,3 +18,29 @@ func update(_ view: UIView) {
 }
 
 private func report(_ finished: Bool) {}
+
+final class ResultList {
+    var selected: (() -> Void)?
+
+    func open(semantic: Bool) {
+        if semantic {
+            return
+        } else {
+            selected?()
+        }
+    }
+}
+
+final class UnrelatedList {
+    var selected: (() -> Void)?
+}
+
+func makeLists() -> (ResultList, ResultList, UnrelatedList) {
+    let first = ResultList()
+    let second = ResultList()
+    let unrelated = UnrelatedList()
+    first.selected = { report(true) }
+    second.selected = { report(false) }
+    unrelated.selected = { report(false) }
+    return (first, second, unrelated)
+}

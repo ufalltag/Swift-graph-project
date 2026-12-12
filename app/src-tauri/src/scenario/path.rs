@@ -154,8 +154,12 @@ impl<'g> Scenario<'g> {
                     .filter(|e| {
                         matches!(
                             e.kind,
-                            EvidenceKind::IfTrue | EvidenceKind::IfFalse | EvidenceKind::SwitchCase
-                        ) && matches!(kind, TransitionKind::Call)
+                            EvidenceKind::CallbackBinding
+                                | EvidenceKind::GuardPassed
+                                | EvidenceKind::IfTrue
+                                | EvidenceKind::IfFalse
+                                | EvidenceKind::SwitchCase
+                        ) && matches!(kind, TransitionKind::Call | TransitionKind::InvokeCallback)
                     })
                     .collect();
                 steps.push(PathStep {

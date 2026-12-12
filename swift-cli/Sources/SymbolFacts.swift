@@ -56,6 +56,19 @@ private final class SyntaxFacts: SyntaxAnyVisitor {
                 facts.append(fact)
             }
         }
+        if let sequence = node.as(SequenceExprSyntax.self) {
+            let parts = Array(sequence.elements)
+            if parts.count == 3, parts[1].is(AssignmentExprSyntax.self),
+               let member = parts[0].as(MemberAccessExprSyntax.self),
+               let base = member.base?.as(DeclReferenceExprSyntax.self),
+               let closure = parts[2].as(ClosureExprSyntax.self) {
+                facts.append(["record": "callback_assignment", "name": base.baseName.text,
+                              "block": blockOffset(node),
+                              "property_byte": member.declName.baseName.positionAfterSkippingLeadingTrivia.utf8Offset,
+                              "start_byte": node.positionAfterSkippingLeadingTrivia.utf8Offset,
+                              "closure_byte": closure.positionAfterSkippingLeadingTrivia.utf8Offset])
+            }
+        }
         if let branch = node.as(IfExprSyntax.self),
            let other = branch.elseBody?.as(CodeBlockSyntax.self),
            let yes = assignment(branch.body), let no = assignment(other),
@@ -73,6 +86,11 @@ private final class SyntaxFacts: SyntaxAnyVisitor {
             }
             invocation = invocationFacts(call)
             invocation?["block"] = blockOffset(node)
+            let callee = call.calledExpression.as(OptionalChainingExprSyntax.self)?.expression ?? call.calledExpression
+            if callee.is(DeclReferenceExprSyntax.self) ||
+                callee.as(MemberAccessExprSyntax.self)?.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "self" {
+                invocation?["self_property_byte"] = callee.lastToken(viewMode: .sourceAccurate)?.positionAfterSkippingLeadingTrivia.utf8Offset
+            }
             name = token.text
             anchor = token.positionAfterSkippingLeadingTrivia
         } else if let loop = node.as(ForStmtSyntax.self),
@@ -146,6 +164,8 @@ private func indexFacts(file: URL, store: String?) throws -> [[String: Any]] {
         let role: String
         if occurrence.roles.contains(.definition) {
             role = "definition"
+        } else if occurrence.roles.contains(.reference), occurrence.symbol.kind == .instanceProperty {
+            role = "property_reference"
         } else if occurrence.roles.contains(.call) {
             role = "call"
         } else if occurrence.roles.contains(.reference),

@@ -248,3 +248,75 @@ fn repeated_api_calls_do_not_share_callbacks() {
         ]
     );
 }
+
+#[test]
+#[ignore = "run sh scripts/check-events.sh with a rebuilt Swift CLI"]
+fn optional_callback_matches_property_usr_and_receiver_not_just_name() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let file = PathBuf::from(std::env::var("EVENT_FACTS").unwrap()).join("callbacks.jsonl");
+    let graph = build(
+        &root,
+        [Input {
+            target: "CallbackSites".into(),
+            module: "CallbackSites".into(),
+            facts: BufReader::new(fs::File::open(file).unwrap()),
+        }],
+    )
+    .unwrap();
+    let text = fs::read_to_string(root.join("CallbackSites.swift")).unwrap();
+    let line = |loc: &Location| text[..loc.start_byte as usize].matches('\n').count() + 1;
+    let traversal = swift_graph::scenario::Traversal::new(&graph);
+    let declarations: HashMap<_, _> = graph
+        .records()
+        .iter()
+        .filter_map(|row| match &row.payload {
+            Record::Node {
+                id,
+                declaration: Some(loc),
+                ..
+            } => Some((id, line(loc))),
+            _ => None,
+        })
+        .collect();
+    let entry = *declarations.iter().find(|(_, l)| **l == 25).unwrap().0;
+    let scenario = traversal.from_node(entry).unwrap();
+    let contexts: HashMap<_, _> = traversal.by_receiver(entry).collect();
+    assert_eq!(contexts.len(), 2);
+    let mut actual = Vec::new();
+    for edge in scenario.edges {
+        let Record::Execution {
+            source,
+            target: Target::Resolved { node },
+            kind: TransitionKind::InvokeCallback,
+            certainty: Certainty::Possible,
+            external_implementation: false,
+            location,
+            evidence,
+        } = edge
+        else {
+            continue;
+        };
+        assert_eq!(source, entry);
+        assert!(evidence
+            .iter()
+            .any(|e| matches!(e.kind, EvidenceKind::IfFalse) && e.detail == "semantic"));
+        let receiver = &evidence
+            .iter()
+            .find(|e| matches!(e.kind, EvidenceKind::ReceiverBinding))
+            .unwrap()
+            .location;
+        actual.push((line(location), line(receiver), declarations[node]));
+        let scoped = &contexts[receiver];
+        assert_eq!(
+            scoped
+                .edges
+                .iter()
+                .filter(|e| matches!(e,Record::Execution{source,..} if source==entry))
+                .count(),
+            1
+        );
+        assert!(scoped.nodes.contains(&node));
+    }
+    actual.sort();
+    assert_eq!(actual, [(29, 39, 42), (29, 40, 43)]);
+}

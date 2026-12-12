@@ -60,6 +60,14 @@ func invocationFacts(_ call: FunctionCallExprSyntax) -> [String: Any] {
     while let parent = child.parent {
         if parent.is(FunctionDeclSyntax.self) || parent.is(ClosureExprSyntax.self)
             || parent.is(InitializerDeclSyntax.self) || parent.is(AccessorDeclSyntax.self) { break }
+        if let statements = parent.as(CodeBlockItemListSyntax.self) {
+            for item in statements.reversed() where item.endPosition <= child.position {
+                if let check = item.item.as(GuardStmtSyntax.self),
+                   check.body.statements.last?.item.is(ReturnStmtSyntax.self) == true {
+                    addBranch("guard_passed", check.conditions)
+                }
+            }
+        }
         if let branch = parent.as(SwitchCaseSyntax.self), child.id == branch.statements.id {
             addBranch("switch_case", branch.label)
         } else if let branch = parent.as(IfExprSyntax.self) {

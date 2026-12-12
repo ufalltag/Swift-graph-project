@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+mod callbacks;
 mod dispatch;
 mod events;
 mod external;
@@ -59,6 +60,7 @@ enum ObservationOrFact {
 #[derive(Deserialize)]
 #[serde(tag = "record", rename_all = "snake_case")]
 enum Fact {
+    CallbackAssignment(callbacks::Assignment),
     Syntax {
         kind: String,
         name: String,
@@ -90,6 +92,7 @@ enum Fact {
 #[derive(Deserialize, Hash, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Role {
+    PropertyReference,
     MethodReference,
     TypeReference,
     Definition,
@@ -110,6 +113,7 @@ struct Symbol {
     dynamic: bool,
 }
 struct Call {
+    property: Option<String>,
     context: Vec<Evidence>,
     bindings: Option<Vec<dispatch::Binding>>,
     source: NodeId,
@@ -120,6 +124,7 @@ struct Call {
 }
 #[derive(Default)]
 struct Builder {
+    callbacks: callbacks::Callbacks,
     records: Vec<Record>,
     definitions: HashMap<String, Option<NodeId>>,
     protocols: HashSet<NodeId>,
@@ -185,6 +190,7 @@ impl Builder {
         let mut locals = dispatch::Locals::default();
         let mut index = HashMap::new();
         let mut syntax = Vec::new();
+        let mut assignments = HashMap::new();
         let mut diagnostic = "Нет однозначной записи вызова в индексе".to_owned();
         for row in rows {
             let fact = match row.payload.fact {
@@ -195,6 +201,10 @@ impl Builder {
                 ObservationOrFact::Fact(f) => f,
             };
             match fact {
+                Fact::CallbackAssignment(a) => {
+                    locals.receiver(a.property_byte, a.block, &a.name);
+                    assignments.insert(a.closure_byte, a);
+                }
                 Fact::Index {
                     module,
                     role,
@@ -305,7 +315,12 @@ impl Builder {
                         boundaries.register(self, parent, &location, api, invocation, context);
                         continue;
                     }
+                    let property = invocation
+                        .self_property_byte
+                        .and_then(|pos| index.get(&(Role::PropertyReference, pos))?.as_ref())
+                        .map(|symbol| symbol.usr.clone());
                     self.calls.push(Call {
+                        property,
                         bindings: locals.bindings(anchor, &location, &text, &index),
                         source: parent.clone(),
                         location,
@@ -333,6 +348,14 @@ impl Builder {
             );
             if kind == "closureExpr" {
                 boundaries.closure(self, parent, &id, &location);
+                if let Some(a) = assignments.remove(&start_byte) {
+                    if let Some(edge) =
+                        self.callbacks
+                            .register(a, (parent, &id), &location, &locals, &index, &text)
+                    {
+                        self.records.push(edge);
+                    }
+                }
             }
             if self.methods.contains(&id) {
                 if let Some(def) = &definition {
@@ -512,6 +535,10 @@ impl Builder {
                 location: call.location.clone(),
             }];
             evidence.append(&mut call.context);
+            if let Some(edges) = self.callbacks.invocations(&call, &evidence) {
+                self.records.extend(edges);
+                continue;
+            }
             let mut resolved = None;
             let mut reason = call.reason.clone();
             if let Some(s) = &call.symbol {
@@ -532,6 +559,11 @@ impl Builder {
                 } else {
                     reason = "Нет единственного объявления с этим USR в снимке".into();
                     resolved = method.cloned();
+                    if let Some([binding]) = call.bindings.as_deref() {
+                        if method.is_some_and(|id| dispatch.owned_by(id, &binding.usr, &self)) {
+                            evidence.push(binding.evidence.clone());
+                        }
+                    }
                 }
             }
             let Call {

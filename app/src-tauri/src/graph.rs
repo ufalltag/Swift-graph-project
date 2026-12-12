@@ -90,6 +90,8 @@ pub enum EvidenceKind {
     CallbackArgument,
     Await,
     AfterAwait,
+    CallbackBinding,
+    GuardPassed,
     IfTrue,
     IfFalse,
     SwitchCase,

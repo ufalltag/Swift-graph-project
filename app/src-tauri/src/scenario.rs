@@ -8,7 +8,9 @@
 mod path;
 pub use path::{Candidate, PathStep, Reason};
 
-use crate::graph::{Graph, NodeId, NodeKind, Record, Target, TransitionKind};
+use crate::graph::{
+    EvidenceKind, Graph, Location, NodeId, NodeKind, Record, Target, TransitionKind,
+};
 use std::collections::{HashMap, HashSet};
 
 /// Reusable adjacency index over one validated snapshot.
@@ -25,6 +27,27 @@ pub struct Scenario<'g> {
     pub edges: Vec<&'g Record>,
     /// Registrations observed on this path do not trigger handler execution.
     pub registrations: Vec<&'g Record>,
+}
+
+fn callback_receiver(edge: &Record) -> Option<&Location> {
+    let Record::Execution {
+        kind: TransitionKind::InvokeCallback,
+        evidence,
+        ..
+    } = edge
+    else {
+        return None;
+    };
+    if !evidence
+        .iter()
+        .any(|e| matches!(e.kind, EvidenceKind::CallbackBinding))
+    {
+        return None;
+    }
+    evidence
+        .iter()
+        .find(|e| matches!(e.kind, EvidenceKind::ReceiverBinding))
+        .map(|e| &e.location)
 }
 
 impl<'g> Traversal<'g> {
@@ -51,17 +74,36 @@ impl<'g> Traversal<'g> {
 
     /// One independent scenario per event, including events reached by publication.
     pub fn events(&self) -> impl Iterator<Item = Scenario<'g>> + '_ {
-        self.entries.iter().map(|entry| self.walk(entry))
+        self.entries.iter().map(|entry| self.walk(entry, None))
     }
 
     /// Start at an explicit snapshot node. Unknown IDs have no scenario.
     pub fn from_node(&self, id: &NodeId) -> Option<Scenario<'g>> {
         self.outgoing
             .get_key_value(id)
-            .map(|(&entry, _)| self.walk(entry))
+            .map(|(&entry, _)| self.walk(entry, None))
     }
 
-    fn walk(&self, entry: &'g NodeId) -> Scenario<'g> {
+    /// One scenario per discovered allocation of the entry's callback receiver.
+    /// The receiver is not propagated through unrelated downstream calls.
+    pub fn by_receiver(
+        &self,
+        id: &NodeId,
+    ) -> impl Iterator<Item = (&'g Location, Scenario<'g>)> + '_ {
+        let mut seen = HashSet::new();
+        self.outgoing
+            .get_key_value(id)
+            .into_iter()
+            .flat_map(move |(&entry, edges)| {
+                edges
+                    .iter()
+                    .filter_map(move |edge| callback_receiver(edge).map(|loc| (entry, loc)))
+            })
+            .filter(move |(_, loc)| seen.insert(*loc))
+            .map(|(entry, loc)| (loc, self.walk(entry, Some(loc))))
+    }
+
+    fn walk(&self, entry: &'g NodeId, allocation: Option<&Location>) -> Scenario<'g> {
         let mut nodes = vec![entry];
         let mut seen = HashSet::from([entry]);
         let mut edges = Vec::new();
@@ -73,6 +115,13 @@ impl<'g> Traversal<'g> {
                 let Record::Execution { kind, target, .. } = edge else {
                     continue;
                 };
+                if source == entry
+                    && allocation.is_some_and(|loc| {
+                        callback_receiver(edge).is_some_and(|receiver| receiver != loc)
+                    })
+                {
+                    continue;
+                }
                 if matches!(kind, TransitionKind::RegisterCallback) {
                     registrations.push(edge);
                     continue;

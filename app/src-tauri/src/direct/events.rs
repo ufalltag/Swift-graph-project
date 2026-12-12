@@ -44,6 +44,7 @@ struct Branch {
 #[derive(Deserialize, Default)]
 pub(super) struct Invocation {
     pub block: Option<i64>,
+    pub self_property_byte: Option<u64>,
     pub await_byte: Option<u64>,
     #[serde(default)]
     pub closures: Vec<external::ClosureArg>,
@@ -68,7 +69,10 @@ impl Invocation {
                         && branch.end_byte <= site.start_byte
                         && matches!(
                             branch.kind,
-                            EvidenceKind::IfTrue | EvidenceKind::IfFalse | EvidenceKind::SwitchCase
+                            EvidenceKind::GuardPassed
+                                | EvidenceKind::IfTrue
+                                | EvidenceKind::IfFalse
+                                | EvidenceKind::SwitchCase
                         )
                 })
                 .ok_or_else(|| Error::Invalid(site.file.clone()))?;
