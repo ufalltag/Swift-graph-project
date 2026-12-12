@@ -7,6 +7,7 @@
 
 pub mod agent;
 pub mod chat;
+pub mod codex;
 pub mod description;
 pub mod direct;
 pub mod geko;

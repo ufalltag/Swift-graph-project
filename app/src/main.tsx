@@ -11,7 +11,43 @@ import { invoke } from "@tauri-apps/api/core";
 import { Chat, type Project } from "./Chat";
 import "./style.css";
 
+const messages = {
+  chatGpt: "Вход через ChatGPT выполнен.",
+  apiKey: "В Codex настроен ключ API. Для входа через ChatGPT выполните codex logout, затем codex login в Терминале.",
+  signedOut: "Вход не выполнен. В Терминале запустите codex login и выберите ChatGPT.",
+  missing: "Codex CLI не найден. Установите его через Homebrew командой brew install --cask codex в Терминале.",
+  incompatible: "Эта версия Codex CLI несовместима с Swift Graph. Обновите Codex через менеджер установки. Для Homebrew выполните brew upgrade --cask codex.",
+  unavailable: "Не удалось проверить Codex. Выполните codex --version и codex login status в Терминале и повторите проверку.",
+};
+
+type CodexStatus = { version: string | null; state: keyof typeof messages };
+
+function Codex({ chooseApi }: { chooseApi: () => void }) {
+  const [status, setStatus] = useState<CodexStatus | null>(null);
+
+  async function check() {
+    setStatus(null);
+    try {
+      setStatus(await invoke<CodexStatus>("codex_status"));
+    } catch {
+      setStatus({ version: null, state: "unavailable" });
+    }
+  }
+
+  useEffect(() => { void check(); }, []);
+
+  return (
+    <section>
+      <h1>Codex CLI{status?.version && ` ${status.version}`}</h1>
+      <p role="status">{status ? messages[status.state] : "Проверяем версию и способ входа…"}</p>
+      <button disabled={!status} onClick={check}>Проверить снова</button>
+      <button className="secondary" onClick={chooseApi}>Выбрать OpenAI API…</button>
+    </section>
+  );
+}
+
 function App() {
+  const [api, setApi] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -31,7 +67,10 @@ function App() {
     }
   }
 
-  useEffect(() => { void connect(null); }, []);
+  function chooseApi() {
+    setApi(true);
+    void connect(null);
+  }
 
   async function chooseProject() {
     setBusy(true);
@@ -75,7 +114,7 @@ function App() {
         <path d="M11 14v20m0-7c0-11 26 0 26-13" />
         <circle cx="11" cy="9" r="5" /><circle cx="11" cy="39" r="5" /><circle cx="37" cy="9" r="5" />
       </svg>
-      {connected ? (
+      {!api ? <Codex chooseApi={chooseApi} /> : connected ? (
         <section>
           <h1>Выберите проект</h1>
           <p role="status">Агент OpenAI подключён. Выбор папки не запускает анализ.</p>
@@ -97,6 +136,12 @@ function App() {
           <button disabled={busy}>{busy ? "Проверка подключения…" : "Подключить агента"}</button>
         </form>
       )}
+      {api && <button className="secondary" disabled={busy} onClick={() => {
+        setApi(false);
+        setError("");
+        setConnected(false);
+        setFolder("");
+      }}>Вернуться к Codex</button>}
       {error && <p role="alert">{error}</p>}
     </main>
   );

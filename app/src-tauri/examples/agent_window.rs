@@ -71,6 +71,7 @@ fn main() {
         .manage(agent::Agent::new(service, &base))
         .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
+            swift_graph::codex::codex_status,
             chat::open_chat,
             chat::ask_change,
             agent::connect_agent,
