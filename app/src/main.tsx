@@ -115,7 +115,14 @@ function App() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [folder, setFolder] = useState("");
+  const [snapshots, setSnapshots] = useState<[number, string][]>([]);
+  const [snapshot, setSnapshot] = useState<number | null>(null);
   const keyField = useRef<HTMLInputElement>(null);
+  const snapshotField = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => {
+    if (snapshot !== null) snapshotField.current?.focus();
+  }, [snapshot]);
 
   async function connect(key: string | null) {
     setBusy(true);
@@ -139,13 +146,62 @@ function App() {
     setError("");
     try {
       const path = await invoke<string | null>("choose_project", { codex: !api });
-      if (path) setFolder(path);
+      if (path) {
+        await closeSnapshot();
+        setFolder(path);
+      }
     } catch (reason) {
       if (!api) {
+        await closeSnapshot().catch(() => {});
         localStorage.removeItem(preference);
         setConnected(false);
         setFolder("");
       }
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function closeSnapshot() {
+    if (api) return;
+    setSnapshot(null);
+    setSnapshots([]);
+    await invoke("close_snapshot");
+  }
+
+  async function openSnapshot(id?: number) {
+    setBusy(true);
+    setError("");
+    try {
+      if (id === undefined) {
+        const choices = await invoke<[number, string][] | null>("open_snapshots");
+        if (!choices) return;
+        setFolder("");
+        setSnapshots(choices);
+        id = choices[0][0];
+      }
+      setSnapshot(null);
+      await invoke("select_snapshot", { snapshot: id });
+      setSnapshot(id);
+    } catch (reason) {
+      await closeSnapshot().catch(() => {});
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeConnection() {
+    setBusy(true);
+    try {
+      await closeSnapshot();
+      localStorage.removeItem(preference);
+      setApi(false);
+      setError("");
+      setConnected(false);
+      setFolder("");
+    } catch (reason) {
       setError(String(reason));
     } finally {
       setBusy(false);
@@ -189,9 +245,28 @@ function App() {
           <button autoFocus disabled={busy} onClick={chooseProject}>
             {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
           </button>
-          {api && <>
+          {api ? <>
             <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
             <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
+          </> : <>
+            <button className="secondary" disabled={busy} onClick={() => openSnapshot()}>
+              {snapshots.length ? "Сменить базу…" : "Открыть снимок…"}
+            </button>
+            {snapshots.length > 0 && <div className="snapshot">
+              <label htmlFor="snapshot">Снимок графа</label>
+              <select ref={snapshotField} id="snapshot" disabled={busy}
+                title={snapshots.find(([id]) => id === snapshot)?.[1]} value={snapshot ?? ""}
+                onChange={event => openSnapshot(Number(event.target.value))}>
+                {snapshot === null && <option disabled value="">Подключение…</option>}
+                {snapshots.map(([id, root]) => <option key={id} value={id} title={root}>
+                  № {id} · {root.length > 40 ? "…/" + root.split("/").slice(-2).join("/") : root}
+                </option>)}
+              </select>
+            </div>}
+            <p id="snapshot-help" role="status">{snapshot !== null
+              ? "Codex обнаружил все 5 инструментов Swift Graph."
+              : snapshots.length ? "Проверяем инструменты Swift Graph…"
+              : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>
           </>}
         </section>
       ) : !api ? (
@@ -207,13 +282,7 @@ function App() {
           <button disabled={busy}>{busy ? "Проверка подключения…" : "Подключить агента"}</button>
         </form>
       )}
-      {(api || connected) && <button className="secondary" disabled={busy} onClick={() => {
-        localStorage.removeItem(preference);
-        setApi(false);
-        setError("");
-        setConnected(false);
-        setFolder("");
-      }}>{api ? "Вернуться к Codex" : "Сменить подключение"}</button>}
+      {(api || connected) && <button className="secondary" disabled={busy} onClick={changeConnection}>{api ? "Вернуться к Codex" : "Сменить подключение"}</button>}
       {error && <p role="alert">{error}</p>}
     </main>
   );

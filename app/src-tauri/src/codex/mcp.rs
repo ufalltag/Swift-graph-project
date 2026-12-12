@@ -1,0 +1,241 @@
+//
+//  mcp.rs
+//  Swift Graph
+//
+//  Created by Fayrushin Tagir on 2026-12-12.
+//
+
+use super::{Client, Error, Login, Server};
+use crate::{query, store::Store};
+use serde_json::{json, Value};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use tauri::State;
+use tempfile::TempDir;
+use tokio::sync::Mutex;
+
+const LIMIT: Duration = Duration::from_secs(30);
+const INVALID: &str = "Не удалось открыть базу снимков Swift Graph.";
+const UNAVAILABLE: &str =
+    "Не удалось подключить инструменты снимка. Проверьте Codex и установку Swift Graph.";
+
+#[derive(Debug, thiserror::Error)]
+pub enum GraphError {
+    #[error(transparent)]
+    Transport(#[from] Error),
+    #[error("Не удалось подготовить пути MCP")]
+    Path,
+    #[error("Codex не подтвердил инструменты Swift Graph")]
+    Inventory,
+    #[error("Контекст снимка закрыт")]
+    Closed,
+    #[error("Ошибка инструмента Swift Graph: {0}")]
+    Tool(String),
+}
+
+/// The thread and its registration are inseparable. Neither is supplied by the webview.
+struct Context {
+    client: Client,
+    thread: String,
+    name: String,
+    _cwd: TempDir,
+}
+
+impl Context {
+    async fn discover(&self) -> Result<(), GraphError> {
+        let reply = self
+            .client
+            .request(
+                "mcpServerStatus/list",
+                json!({"threadId":self.thread, "serverName":self.name}),
+                LIMIT,
+            )
+            .await?;
+        let server = &reply["data"][0];
+        let tools = server["tools"].as_object().ok_or(GraphError::Inventory)?;
+        let expected = query::tools();
+        if server["name"] != self.name
+            || server["runtimeStatus"] != "connected"
+            || !server["toolsError"].is_null()
+            || tools.len() != expected.len()
+            || expected.iter().any(|tool| {
+                !tool["name"]
+                    .as_str()
+                    .is_some_and(|name| tools.contains_key(name))
+            })
+        {
+            return Err(GraphError::Inventory);
+        }
+        Ok(())
+    }
+
+    async fn close(self) -> Result<(), GraphError> {
+        self.client
+            .request("thread/unsubscribe", json!({"threadId":self.thread}), LIMIT)
+            .await?;
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct GraphSession(Option<Context>);
+
+impl GraphSession {
+    /// Switching takes exclusive access, including while a previous call is in flight.
+    pub async fn select(
+        &mut self,
+        client: &Client,
+        executable: &Path,
+        database: &Path,
+        snapshot: i64,
+    ) -> Result<&str, GraphError> {
+        self.close().await?;
+        let cwd = tempfile::Builder::new()
+            .prefix("swift_graph_")
+            .tempdir()
+            .map_err(|_| GraphError::Path)?;
+        let name = cwd
+            .path()
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or(GraphError::Path)?
+            .to_owned();
+        let executable = executable.canonicalize().map_err(|_| GraphError::Path)?;
+        let database = database.canonicalize().map_err(|_| GraphError::Path)?;
+        let registration = json!({
+            "command": executable.to_str().ok_or(GraphError::Path)?,
+            "args":[database.to_str().ok_or(GraphError::Path)?, snapshot.to_string()],
+            "required":true
+        });
+        let params = json!({
+            "ephemeral":true, "cwd":cwd.path().to_str().ok_or(GraphError::Path)?,
+            "approvalPolicy":"never", "sandbox":"read-only",
+            "config":{"mcp_servers":{(name.clone()):registration}}
+        });
+        let reply = client.request("thread/start", params, LIMIT).await?;
+        let thread = reply["thread"]["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .ok_or(Error::Protocol)?
+            .to_owned();
+        let context = Context {
+            client: client.clone(),
+            thread,
+            name,
+            _cwd: cwd,
+        };
+        if let Err(error) = context.discover().await {
+            context.close().await?;
+            return Err(error);
+        }
+        Ok(&self.0.insert(context).thread)
+    }
+
+    pub async fn close(&mut self) -> Result<(), GraphError> {
+        if let Some(context) = self.0.take() {
+            context.close().await?;
+        }
+        Ok(())
+    }
+
+    pub async fn call(
+        &self,
+        thread: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> Result<Value, GraphError> {
+        let context = self
+            .0
+            .as_ref()
+            .filter(|c| c.thread == thread)
+            .ok_or(GraphError::Closed)?;
+        serde_json::from_value::<query::Query>(json!({"name":tool,"arguments":arguments}))
+            .map_err(|_| Error::Protocol)?;
+        let params = json!({
+            "threadId": context.thread, "server": context.name,
+            "tool": tool, "arguments": arguments
+        });
+        let result = context
+            .client
+            .request("mcpServer/tool/call", params, LIMIT)
+            .await?;
+        let block = &result["content"][0];
+        let text = block["text"]
+            .as_str()
+            .filter(|_| block["type"] == "text")
+            .ok_or(Error::Protocol)?;
+        if result["isError"] == true {
+            return Err(GraphError::Tool(text.to_owned()));
+        }
+        serde_json::from_str(text).map_err(|_| Error::Protocol.into())
+    }
+}
+
+#[derive(Default)]
+pub struct Selection {
+    database: Option<PathBuf>,
+    session: GraphSession,
+}
+
+#[tauri::command]
+pub async fn open_snapshots(
+    server: State<'_, Server>,
+    login: State<'_, Login>,
+    selection: State<'_, Mutex<Selection>>,
+) -> Result<Option<Vec<(i64, String)>>, &'static str> {
+    login.check_project(&server).await?;
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Откройте доверенную базу снимков Swift Graph")
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let mut state = selection.lock().await;
+    state.database = None;
+    state.session.close().await.map_err(|_| UNAVAILABLE)?;
+    let path = file.path().to_owned();
+    let (path, snapshots) = tokio::task::spawn_blocking(move || {
+        let snapshots = Store::open_read_only(&path)?.snapshots()?;
+        Ok::<_, crate::store::StoreError>((path, snapshots))
+    })
+    .await
+    .map_err(|_| INVALID)?
+    .map_err(|_| INVALID)?;
+    if snapshots.is_empty() {
+        return Err("В базе нет снимков Swift Graph.");
+    }
+    state.database = Some(path);
+    Ok(Some(snapshots))
+}
+
+#[tauri::command]
+pub async fn select_snapshot(
+    snapshot: i64,
+    server: State<'_, Server>,
+    login: State<'_, Login>,
+    selection: State<'_, Mutex<Selection>>,
+) -> Result<(), &'static str> {
+    login.check_project(&server).await?;
+    let client = server.connect().await.map_err(|_| UNAVAILABLE)?;
+    let executable = std::env::current_exe()
+        .map_err(|_| UNAVAILABLE)?
+        .with_file_name("swift-graph-mcp");
+    let mut state = selection.lock().await;
+    let database = state.database.clone().ok_or(INVALID)?;
+    state
+        .session
+        .select(&client, &executable, &database, snapshot)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn close_snapshot(selection: State<'_, Mutex<Selection>>) -> Result<(), &'static str> {
+    let mut state = selection.lock().await;
+    state.database = None;
+    state.session.close().await.map_err(|_| UNAVAILABLE)
+}

@@ -69,11 +69,15 @@ fn main() {
     let test_service = service.clone();
     tauri::Builder::default()
         .manage(codex::Server::default())
+        .manage(tokio::sync::Mutex::new(codex::mcp::Selection::default()))
         .manage(codex::Login::default())
         .manage(agent::Agent::new(service, &base))
         .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
             codex::codex_status,
+            codex::mcp::open_snapshots,
+            codex::mcp::select_snapshot,
+            codex::mcp::close_snapshot,
             codex::login::connect_codex,
             codex::login::cancel_codex_login,
             chat::open_chat,

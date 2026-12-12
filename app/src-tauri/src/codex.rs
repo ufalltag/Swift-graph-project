@@ -6,6 +6,7 @@
 //
 
 pub mod login;
+pub mod mcp;
 mod server;
 pub use login::Login;
 pub use server::{Client, Error, Server};
@@ -111,6 +112,8 @@ async fn check_schema(cli: &Path) -> Result<(), State> {
                 "turn/start",
                 "turn/interrupt",
                 "mcpServerStatus/list",
+                "mcpServer/tool/call",
+                "thread/unsubscribe",
             ][..],
         ),
         ("ClientNotification.json", &["initialized"]),

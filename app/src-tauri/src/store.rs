@@ -134,6 +134,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    pub(crate) fn snapshots(&self) -> Result<Vec<(i64, String)>> {
+        let mut stmt = self
+            .0
+            .prepare("SELECT id,root FROM snapshots ORDER BY id DESC")?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub(crate) fn latest(&self) -> Result<(i64, String)> {
         Ok(self.0.query_row(
             "SELECT id,root FROM snapshots ORDER BY id DESC LIMIT 1",
