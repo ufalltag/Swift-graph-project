@@ -5,6 +5,10 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+mod policy;
+#[cfg(test)]
+mod tests;
+
 use super::{Client, Error, Login, Server};
 use crate::{query, store::Store};
 use serde_json::{json, Value};
@@ -29,6 +33,8 @@ pub enum GraphError {
     Path,
     #[error("Codex не подтвердил инструменты Swift Graph")]
     Inventory,
+    #[error("Не удалось подтвердить изоляцию Codex. Режим графа отключён.")]
+    Isolation,
     #[error("Контекст снимка закрыт")]
     Closed,
     #[error("Ошибка инструмента Swift Graph: {0}")]
@@ -49,26 +55,11 @@ impl Context {
             .client
             .request(
                 "mcpServerStatus/list",
-                json!({"threadId":self.thread, "serverName":self.name}),
+                json!({"threadId":self.thread}),
                 LIMIT,
             )
             .await?;
-        let server = &reply["data"][0];
-        let tools = server["tools"].as_object().ok_or(GraphError::Inventory)?;
-        let expected = query::tools();
-        if server["name"] != self.name
-            || server["runtimeStatus"] != "connected"
-            || !server["toolsError"].is_null()
-            || tools.len() != expected.len()
-            || expected.iter().any(|tool| {
-                !tool["name"]
-                    .as_str()
-                    .is_some_and(|name| tools.contains_key(name))
-            })
-        {
-            return Err(GraphError::Inventory);
-        }
-        Ok(())
+        policy::inventory(&reply, &self.name)
     }
 
     async fn close(self) -> Result<(), GraphError> {
@@ -81,6 +72,18 @@ impl Context {
 
 #[derive(Default)]
 pub struct GraphSession(Option<Context>);
+
+fn registration(executable: &Path, database: &Path, snapshot: i64) -> Result<Value, GraphError> {
+    let executable = executable.canonicalize().map_err(|_| GraphError::Path)?;
+    let database = database.canonicalize().map_err(|_| GraphError::Path)?;
+    let registration = json!({
+        "command": executable.to_str().ok_or(GraphError::Path)?,
+        "args":[database.to_str().ok_or(GraphError::Path)?, snapshot.to_string()],
+        "required":true, "default_tools_approval_mode":"approve",
+        "enabled_tools":query::tools().iter().map(|t|t["name"].clone()).collect::<Vec<_>>()
+    });
+    Ok(registration)
+}
 
 impl GraphSession {
     /// Switching takes exclusive access, including while a previous call is in flight.
@@ -102,19 +105,21 @@ impl GraphSession {
             .and_then(|s| s.to_str())
             .ok_or(GraphError::Path)?
             .to_owned();
-        let executable = executable.canonicalize().map_err(|_| GraphError::Path)?;
-        let database = database.canonicalize().map_err(|_| GraphError::Path)?;
-        let registration = json!({
-            "command": executable.to_str().ok_or(GraphError::Path)?,
-            "args":[database.to_str().ok_or(GraphError::Path)?, snapshot.to_string()],
-            "required":true
-        });
-        let params = json!({
-            "ephemeral":true, "cwd":cwd.path().to_str().ok_or(GraphError::Path)?,
-            "approvalPolicy":"never", "sandbox":"read-only",
-            "config":{"mcp_servers":{(name.clone()):registration}}
-        });
-        let reply = client.request("thread/start", params, LIMIT).await?;
+        let registration = registration(executable, database, snapshot)?;
+        let params = policy::parameters(client, cwd.path(), &name, registration).await?;
+        self.attach(client, cwd, name, params).await
+    }
+
+    async fn attach(
+        &mut self,
+        client: &Client,
+        cwd: TempDir,
+        name: String,
+        params: Value,
+    ) -> Result<&str, GraphError> {
+        let reply = client
+            .request("thread/start", params.clone(), LIMIT)
+            .await?;
         let thread = reply["thread"]["id"]
             .as_str()
             .filter(|id| !id.is_empty())
@@ -126,6 +131,10 @@ impl GraphSession {
             name,
             _cwd: cwd,
         };
+        if let Err(error) = policy::confirm(&reply, &params) {
+            context.close().await?;
+            return Err(error);
+        }
         if let Err(error) = context.discover().await {
             context.close().await?;
             return Err(error);
@@ -138,6 +147,24 @@ impl GraphSession {
             context.close().await?;
         }
         Ok(())
+    }
+
+    /// Only plain text can enter an isolated turn. Callers cannot attach files,
+    /// override the environment or substitute a different model or tool set.
+    pub async fn start_turn(&self, thread: &str, text: &str) -> Result<String, GraphError> {
+        let context = self
+            .0
+            .as_ref()
+            .filter(|c| c.thread == thread)
+            .ok_or(GraphError::Closed)?;
+        context.discover().await?;
+        let params = json!({"threadId":thread,"environments":[],
+            "input":[{"type":"text","text":text}]});
+        let reply = context.client.request("turn/start", params, LIMIT).await?;
+        reply["turn"]["id"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or(Error::Protocol.into())
     }
 
     pub async fn call(
@@ -229,7 +256,12 @@ pub async fn select_snapshot(
         .session
         .select(&client, &executable, &database, snapshot)
         .await
-        .map_err(|_| UNAVAILABLE)?;
+        .map_err(|error| match error {
+            GraphError::Isolation | GraphError::Inventory => {
+                "Изоляция Codex не подтверждена. Режим графа отключён."
+            }
+            _ => UNAVAILABLE,
+        })?;
     Ok(())
 }
 

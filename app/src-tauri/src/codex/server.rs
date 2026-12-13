@@ -41,6 +41,7 @@ struct Request {
 
 #[derive(Clone)]
 pub struct Client {
+    pub(super) server_version: String,
     requests: mpsc::Sender<Request>,
     events: broadcast::WeakSender<Value>,
     stop: watch::Sender<bool>,
@@ -52,7 +53,7 @@ impl Client {
     }
 
     /// A timeout invalidates the session. A partially written request cannot be retried safely.
-    pub async fn request(&self, method: &str, params: Value, limit: Duration) -> Reply {
+    pub(super) async fn request(&self, method: &str, params: Value, limit: Duration) -> Reply {
         if *self.stop.borrow() {
             return Err(Error::Closed);
         }
@@ -130,23 +131,33 @@ impl Server {
         let (events, _) = broadcast::channel(256);
         let (stop, stopped) = watch::channel(false);
         let task = tokio::spawn(supervise(child, receiver, events.clone(), stopped));
-        let client = Client {
+        let mut client = Client {
+            server_version: String::new(),
             requests,
             events: events.downgrade(),
             stop,
         };
-        let session = Session {
+        let params = json!({
+            "clientInfo":{"name":"swift_graph", "title":"Swift Graph", "version":env!("CARGO_PKG_VERSION")},
+            "capabilities":{"experimentalApi":true}
+        });
+        let info = match client.request("initialize", params, limit).await {
+            Ok(info) => info,
+            Err(error) => {
+                Session { client, task }.stop().await?;
+                return Err(error);
+            }
+        };
+        client.server_version = info["userAgent"]
+            .as_str()
+            .and_then(|ua| ua.split_whitespace().next())
+            .and_then(|name| name.strip_prefix("swift_graph/"))
+            .unwrap_or_default()
+            .to_owned();
+        lifecycle.session = Some(Session {
             client: client.clone(),
             task,
-        };
-        let params = json!({"clientInfo":{
-            "name":"swift_graph", "title":"Swift Graph", "version":env!("CARGO_PKG_VERSION")
-        }});
-        if let Err(error) = client.request("initialize", params, limit).await {
-            session.stop().await?;
-            return Err(error);
-        }
-        lifecycle.session = Some(session);
+        });
         Ok(client)
     }
 

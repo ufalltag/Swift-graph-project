@@ -108,6 +108,7 @@ async fn check_schema(cli: &Path) -> Result<(), State> {
                 "account/read",
                 "account/login/start",
                 "account/login/cancel",
+                "config/read",
                 "thread/start",
                 "turn/start",
                 "turn/interrupt",
