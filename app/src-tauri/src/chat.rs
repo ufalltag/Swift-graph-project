@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+pub(crate) mod codex;
 use crate::{
     agent::{Agent, MODEL},
     graph::Location,

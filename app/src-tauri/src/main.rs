@@ -51,6 +51,7 @@ async fn analyze_sample(app: tauri::AppHandle) -> Result<AnalysisResult, String>
 
 fn main() {
     tauri::Builder::default()
+        .manage(codex::mcp::conversation::Cancellation::default())
         .manage(codex::Server::default())
         .manage(tokio::sync::Mutex::new(codex::mcp::Selection::default()))
         .manage(codex::Login::default())
@@ -59,6 +60,8 @@ fn main() {
         .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
             codex::codex_status,
+            codex::mcp::conversation::ask_codex,
+            codex::mcp::conversation::interrupt_codex,
             codex::mcp::open_snapshots,
             codex::mcp::select_snapshot,
             codex::mcp::close_snapshot,

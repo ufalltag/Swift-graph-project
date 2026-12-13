@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+pub mod conversation;
 mod policy;
 pub(super) use policy::MODEL;
 #[cfg(test)]
@@ -48,6 +49,7 @@ struct Context {
     thread: String,
     name: String,
     _cwd: TempDir,
+    references: crate::chat::codex::References,
 }
 
 impl Context {
@@ -131,6 +133,7 @@ impl GraphSession {
             thread,
             name,
             _cwd: cwd,
+            references: Default::default(),
         };
         if let Err(error) = policy::confirm(&reply, &params) {
             context.close().await?;
@@ -204,6 +207,7 @@ impl GraphSession {
 #[derive(Default)]
 pub struct Selection {
     database: Option<PathBuf>,
+    snapshot: Option<i64>,
     session: GraphSession,
 }
 
@@ -253,6 +257,7 @@ pub async fn select_snapshot(
         .with_file_name("swift-graph-mcp");
     let mut state = selection.lock().await;
     let database = state.database.clone().ok_or(INVALID)?;
+    state.snapshot = None;
     state
         .session
         .select(&client, &executable, &database, snapshot)
@@ -263,6 +268,7 @@ pub async fn select_snapshot(
             }
             _ => UNAVAILABLE,
         })?;
+    state.snapshot = Some(snapshot);
     Ok(())
 }
 

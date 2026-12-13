@@ -67,3 +67,4 @@ button.secondary:enabled:hover { background: color-mix(in srgb, var(--accent) 10
   width: 100%; font: inherit; color: inherit; padding: 6px 8px; min-height: 36px;
   border-radius: 7px; text-overflow: ellipsis;
 }
+.snapshot + button { margin-top: 16px; }

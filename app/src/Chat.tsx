@@ -6,7 +6,7 @@
 //
 
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Project = { snapshot: number; root: string };
 const headings = {
@@ -36,29 +36,76 @@ type Reply = {
 };
 type Turn = Reply & { question: string };
 
-export function Chat({ project, close }: { project: Project; close: () => void }) {
+type Update = { delta?: string; item?: string; tool?: string; summary?: { turn: string } };
+
+export function Chat({ project, close, codex }: { project: Project; codex: boolean; close: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [tool, setTool] = useState("");
+  const [stopping, setStopping] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const pending = useRef<HTMLElement>(null);
   const latest = useRef<HTMLElement>(null);
 
   useEffect(() => { latest.current?.scrollIntoView({ block: "start" }); }, [turns]);
+
+  useEffect(() => {
+    if (busy) pending.current?.scrollIntoView({ block: "end" });
+    else input.current?.focus();
+  }, [busy, draft]);
+
+  async function stop() {
+    setStopping(true);
+    try {
+      await invoke("interrupt_codex");
+    } catch (reason) {
+      setError(String(reason));
+      setStopping(false);
+    }
+  }
 
   async function ask(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !question.trim()) return;
     setBusy(true);
+    setStopping(false);
+    setDraft("");
+    setTool("");
+    let active = true;
     setError("");
     try {
-      const history = turns.slice(-2).map(({ question, assessment }) =>
-        JSON.stringify({ question, assessment })).join("\n").slice(-6000);
-      const reply = await invoke<Reply>("ask_change", { question, history });
+      const askCodex = () => {
+        const stream = new Channel<Update>();
+        let item: string | undefined;
+        stream.onmessage = update => {
+          if (update.summary) {
+            localStorage.setItem("codex.chat." + update.summary.turn, JSON.stringify(update.summary));
+          }
+          if (!active) return;
+          if (update.tool) setTool(update.tool);
+          if (update.delta) {
+            const reset = item !== update.item;
+            item = update.item;
+            setDraft(previous => (reset ? "" : previous) + update.delta);
+          }
+        };
+        return invoke<Reply>("ask_codex", { question, stream });
+      };
+      const askApi = () => {
+        const history = turns.slice(-2).map(({ question, assessment }) =>
+          JSON.stringify({ question, assessment })).join("\n").slice(-6000);
+        return invoke<Reply>("ask_change", { question, history });
+      };
+      const reply = await (codex ? askCodex() : askApi());
       setTurns([...turns, { question, ...reply }]);
       setQuestion("");
     } catch (reason) {
       setError(String(reason));
     } finally {
+      active = false;
       setBusy(false);
     }
   }
@@ -67,16 +114,16 @@ export function Chat({ project, close }: { project: Project; close: () => void }
     <main className="chat">
       <header>
         <div>
-          <h1>Оценка изменения</h1>
+          <h1>Оценка изменения{codex && " · Codex"}</h1>
           <small title={project.root}>{project.root.split("/").pop()} · Снимок №{project.snapshot}</small>
         </div>
         <button className="secondary" disabled={busy} onClick={close}>Закрыть чат</button>
       </header>
       <section className="thread" aria-live="polite">
-        {!turns.length && <div>
+        {!turns.length && !busy && <div>
           <h2>Что вы хотите изменить?</h2>
           <p>Укажите метод или сценарий. Например, «Как добавить параметр requestID в finish?»</p>
-          <p>В OpenAI отправятся вопрос, контекст беседы и запрошенные агентом связи и фрагменты кода. Патч не применяется.</p>
+          <p>В {codex ? "Codex через ChatGPT" : "OpenAI"} отправятся вопрос, контекст беседы и запрошенные агентом связи и фрагменты кода. Патч не применяется.</p>
           <small>{project.root}</small>
         </div>}
         {turns.map(({ question, assessment, sources }, index) => (
@@ -97,14 +144,20 @@ export function Chat({ project, close }: { project: Project; close: () => void }
             ))}
           </article>
         ))}
+        {busy && <article ref={pending} aria-busy="true">
+          <blockquote>{question}</blockquote>
+          {draft && <p>{draft}</p>}
+        </article>}
       </section>
       <form onSubmit={ask}>
         {error && <p role="alert">{error}</p>}
-        {busy && <small role="status">Агент проверяет связи и исходники…</small>}
+        {busy && <small role="status">{stopping ? "Останавливаем запрос…" : draft ? "Черновик · ссылки ещё не проверены" : tool ? "Проверяем граф · " + tool : "Агент проверяет связи и исходники…"}</small>}
         <div>
-          <input autoFocus aria-label="Вопрос об изменении" placeholder="Спросите об изменении в коде"
+          <input ref={input} autoFocus aria-label="Вопрос об изменении" placeholder="Спросите об изменении в коде"
             maxLength={2000} value={question} onChange={event => setQuestion(event.target.value)} disabled={busy} />
-          <button disabled={busy || !question.trim()}>Спросить</button>
+          {codex && busy
+            ? <button type="button" disabled={stopping} onClick={stop}>Остановить</button>
+            : <button type="submit" disabled={busy || !question.trim()}>Спросить</button>}
         </div>
       </form>
     </main>

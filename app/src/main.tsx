@@ -228,7 +228,10 @@ function App() {
     field.value = "";
   }
 
-  if (project) return <Chat project={project} close={() => setProject(null)} />;
+  if (project) return <Chat project={project} codex={!api} close={() => {
+    setProject(null);
+    if (!api) void closeSnapshot().catch(reason => setError(String(reason)));
+  }} />;
 
   return (
     <main>
@@ -263,6 +266,10 @@ function App() {
                 </option>)}
               </select>
             </div>}
+            {snapshot !== null && <button disabled={busy} onClick={() => {
+              const selected = snapshots.find(([id]) => id === snapshot);
+              if (selected) setProject({ snapshot, root: selected[1] });
+            }}>Открыть чат с Codex</button>}
             <p id="snapshot-help" role="status">{snapshot !== null
               ? "Codex обнаружил все 5 инструментов Swift Graph."
               : snapshots.length ? "Проверяем инструменты Swift Graph…"
