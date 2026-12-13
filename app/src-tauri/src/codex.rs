@@ -6,6 +6,7 @@
 //
 
 pub mod descriptions;
+pub mod limits;
 pub mod login;
 pub mod mcp;
 mod server;
@@ -107,6 +108,7 @@ async fn check_schema(cli: &Path) -> Result<(), State> {
             &[
                 "initialize",
                 "account/read",
+                "account/rateLimits/read",
                 "account/login/start",
                 "account/login/cancel",
                 "config/read",
@@ -123,6 +125,7 @@ async fn check_schema(cli: &Path) -> Result<(), State> {
             "ServerNotification.json",
             &[
                 "account/login/completed",
+                "thread/tokenUsage/updated",
                 "item/agentMessage/delta",
                 "turn/completed",
             ],

@@ -6,7 +6,7 @@
 //
 
 use super::{
-    login,
+    limits, login,
     mcp::{GraphSession, MODEL},
     Client, State,
 };
@@ -21,21 +21,33 @@ async fn generate(
     prompt: &str,
     usage: &mut impl FnMut(Value),
 ) -> Result<String, Error> {
-    let mut events = client.subscribe().map_err(|_| Error::Interrupted)?;
+    let mut events = client
+        .subscribe()
+        .map_err(|e| Error::Connection(e.user_message()))?;
     let turn = session
         .start_turn(thread, prompt)
         .await
-        .map_err(|_| Error::Interrupted)?;
+        .map_err(|e| Error::Connection(e.message()))?;
+    usage(json!({"model":MODEL,"turn":turn,"status":"running"}));
+    let mut last_usage = Value::Null;
+    let mut failure = limits::UNKNOWN;
     let mut answer = None;
     loop {
-        let event = events.recv().await.map_err(|_| Error::Interrupted)?;
+        let event = events
+            .recv()
+            .await
+            .map_err(|_| Error::Connection(limits::STOPPED))?;
         let p = &event["params"];
         if p["threadId"] != thread {
             continue;
         }
         match event["method"].as_str() {
             Some("thread/tokenUsage/updated") if p["turnId"] == turn => {
-                usage(json!({"model":MODEL,"turn":turn,"usage":p["tokenUsage"]}))
+                last_usage = p["tokenUsage"].clone();
+                usage(json!({"model":MODEL,"turn":turn,"usage":last_usage,"status":"running"}))
+            }
+            Some("error") if p["turnId"] == turn && p["willRetry"] != true => {
+                failure = limits::failure(&p["error"]["codexErrorInfo"])
             }
             Some("item/completed")
                 if p["turnId"] == turn && p["item"]["type"] == "agentMessage" =>
@@ -43,14 +55,17 @@ async fn generate(
                 answer = p["item"]["text"].as_str().map(str::to_owned)
             }
             Some("turn/completed") if p["turn"]["id"] == turn => {
-                if p["turn"]["status"] != "completed" {
-                    usage(
-                        json!({"model":MODEL,"turn":turn,"error":p["turn"]["error"]["codexErrorInfo"]}),
-                    );
-                    return Err(if p["turn"]["status"] == "failed" {
-                        Error::TurnFailed
-                    } else {
-                        Error::Interrupted
+                let status = &p["turn"]["status"];
+                let reason = limits::failure(&p["turn"]["error"]["codexErrorInfo"]);
+                if reason != limits::UNKNOWN {
+                    failure = reason;
+                }
+                usage(json!({"model":MODEL,"turn":turn,"usage":last_usage,"status":status}));
+                if status != "completed" {
+                    return Err(match failure {
+                        limits::AUTH | limits::LIMIT => Error::Connection(failure),
+                        _ if status == "failed" => Error::TurnFailed(failure),
+                        _ => Error::Interrupted,
                     });
                 }
                 return answer.ok_or(Error::Invalid);
@@ -70,14 +85,17 @@ pub async fn describe_snapshot(
 ) -> Result<Report, Error> {
     let (mut store, contexts, mut report) = description::prepare(db.to_owned(), snapshot).await?;
     for ctx in contexts {
-        if !matches!(login::account(client).await, Ok(State::ChatGpt)) {
-            return Err(Error::Connection("Требуется вход через ChatGPT."));
+        if !matches!(
+            login::account(client).await.map_err(Error::Connection)?,
+            State::ChatGpt
+        ) {
+            return Err(Error::Connection(limits::AUTH));
         }
         let mut session = GraphSession::default();
         let thread = session
             .select(client, exe, db, snapshot)
             .await
-            .map_err(|_| Error::Connection("Не удалось открыть изолированный снимок Codex."))?
+            .map_err(|e| Error::Connection(e.message()))?
             .to_owned();
         let request = ctx.request();
         let prompt = format!(
@@ -95,9 +113,12 @@ pub async fn describe_snapshot(
             generate(client, &session, &thread, &prompt, &mut usage),
         )
         .await;
-        session.close().await.map_err(|_| Error::Interrupted)?;
+        session
+            .close()
+            .await
+            .map_err(|e| Error::Connection(e.message()))?;
         let answer = match result.map_err(|_| Error::Interrupted)? {
-            Err(error @ (Error::TurnFailed | Error::Invalid)) => {
+            Err(error @ (Error::TurnFailed(_) | Error::Invalid)) => {
                 report.failures.push((ctx.entry, error.to_string()));
                 continue;
             }
@@ -125,7 +146,7 @@ pub async fn describe_snapshot(
 }
 
 #[cfg(test)]
-mod retry;
+pub(super) mod retry;
 
 #[cfg(test)]
 mod tests {

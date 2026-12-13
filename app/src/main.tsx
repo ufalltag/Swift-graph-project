@@ -7,8 +7,10 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { Chat, type Project } from "./Chat";
+import { Usage } from "./Usage";
+import { record, type Sample } from "./tokenUsage";
 import "./style.css";
 
 const messages = {
@@ -111,6 +113,8 @@ function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () 
 function App() {
   const [api, setApi] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
+  const [showUsage, setShowUsage] = useState(false);
+  const [report, setReport] = useState("");
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -165,6 +169,7 @@ function App() {
 
   async function closeSnapshot() {
     if (api) return;
+    setReport("");
     setSnapshot(null);
     setSnapshots([]);
     await invoke("close_snapshot");
@@ -181,6 +186,7 @@ function App() {
         setSnapshots(choices);
         id = choices[0][0];
       }
+      setReport("");
       setSnapshot(null);
       await invoke("select_snapshot", { snapshot: id });
       setSnapshot(id);
@@ -208,6 +214,25 @@ function App() {
     }
   }
 
+  async function describe() {
+    setBusy(true);
+    setError("");
+    setReport("Codex создаёт описания…");
+    const stream = new Channel<Sample>();
+    stream.onmessage = entry => {
+      try { record(localStorage, entry); }
+      catch { setError("Не удалось сохранить расход Codex."); }
+    };
+    try {
+      const result = await invoke<{ created: number; skipped: number; failures: [string, string][] }>("describe_codex", { stream });
+      setReport(`Создано ${result.created} · Уже было ${result.skipped} · Ошибок ${result.failures.length}`);
+      if (result.failures.length) setError(result.failures[0][1]);
+    } catch (reason) {
+      setReport("");
+      setError(String(reason));
+    } finally { setBusy(false); }
+  }
+
   async function openChat() {
     setBusy(true);
     setError("");
@@ -228,6 +253,7 @@ function App() {
     field.value = "";
   }
 
+  if (showUsage) return <Usage close={() => setShowUsage(false)} />;
   if (project) return <Chat project={project} codex={!api} close={() => {
     setProject(null);
     if (!api) void closeSnapshot().catch(reason => setError(String(reason)));
@@ -270,6 +296,8 @@ function App() {
               const selected = snapshots.find(([id]) => id === snapshot);
               if (selected) setProject({ snapshot, root: selected[1] });
             }}>Открыть чат с Codex</button>}
+            {snapshot !== null && <button className="secondary" disabled={busy} onClick={describe}>Создать описания</button>}
+            {report && <p role="status">{report}</p>}
             <p id="snapshot-help" role="status">{snapshot !== null
               ? "Codex обнаружил все 5 инструментов Swift Graph."
               : snapshots.length ? "Проверяем инструменты Swift Graph…"
@@ -289,6 +317,7 @@ function App() {
           <button disabled={busy}>{busy ? "Проверка подключения…" : "Подключить агента"}</button>
         </form>
       )}
+      {connected && !api && <button className="secondary" disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</button>}
       {(api || connected) && <button className="secondary" disabled={busy} onClick={changeConnection}>{api ? "Вернуться к Codex" : "Сменить подключение"}</button>}
       {error && <p role="alert">{error}</p>}
     </main>

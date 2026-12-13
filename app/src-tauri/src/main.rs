@@ -60,9 +60,11 @@ fn main() {
         .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
             codex::codex_status,
+            codex::limits::codex_limits,
             codex::mcp::conversation::ask_codex,
             codex::mcp::conversation::interrupt_codex,
             codex::mcp::open_snapshots,
+            codex::mcp::describe_codex,
             codex::mcp::select_snapshot,
             codex::mcp::close_snapshot,
             codex::login::connect_codex,

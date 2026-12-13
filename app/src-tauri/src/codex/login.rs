@@ -37,10 +37,10 @@ impl Login {
         if !self.connected.load(Ordering::Acquire) {
             return Err("Сначала подключите Codex.");
         }
-        let client = server.connect().await.map_err(|_| FAILED)?;
-        if !matches!(account(&client).await, Ok(State::ChatGpt)) {
+        let client = server.connect().await.map_err(|e| e.user_message())?;
+        if !matches!(account(&client).await?, State::ChatGpt) {
             self.set_connected(false);
-            return Err(FAILED);
+            return Err(super::limits::AUTH);
         }
         Ok(())
     }
@@ -68,7 +68,7 @@ pub(super) async fn account(client: &Client) -> Result<State, &'static str> {
     let reply = client
         .request("account/read", json!({"refreshToken":false}), RPC)
         .await
-        .map_err(|_| FAILED)?;
+        .map_err(|e| e.user_message())?;
     match reply.get("account") {
         Some(Value::Null) => Ok(State::SignedOut),
         Some(account) if account["type"] == "chatgpt" => Ok(State::ChatGpt),

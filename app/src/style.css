@@ -68,3 +68,15 @@ button.secondary:enabled:hover { background: color-mix(in srgb, var(--accent) 10
   border-radius: 7px; text-overflow: ellipsis;
 }
 .snapshot + button { margin-top: 16px; }
+.usage { width: min(560px, calc(100% - 48px)); font-variant-numeric: tabular-nums; }
+.usage header, .usage .quota { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.usage header button { width: auto; }
+.usage h2 { font-size: 1.15rem; }
+.usage table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.usage caption { color: var(--secondary); text-align: left; padding: 8px 0; }
+.usage th, .usage td { padding: 8px 0 8px 6px; text-align: right; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.usage th:first-child { text-align: left; padding-left: 0; overflow-wrap: anywhere; }
+.usage th small { display: block; font-weight: normal; }
+.usage .quota, .usage details { margin: 12px 0; }
+.usage progress { width: 100%; accent-color: var(--accent); }
+.usage summary { color: var(--accent); cursor: pointer; padding: 6px 0; }

@@ -27,8 +27,21 @@ pub enum Error {
     Protocol,
     #[error("Ошибка Codex App Server ({0})")]
     Rpc(i64),
+    #[error("{0}")]
+    RequestFailed(&'static str),
     #[error("Не удалось дождаться остановки Codex App Server")]
     Shutdown,
+}
+
+impl Error {
+    pub(super) fn user_message(self) -> &'static str {
+        match self {
+            Self::Closed | Self::Shutdown | Self::Spawn => super::limits::STOPPED,
+            Self::RequestFailed(message) => message,
+            Self::Timeout => "Codex не ответил вовремя. Повторите подключение.",
+            _ => super::limits::UNKNOWN,
+        }
+    }
 }
 
 type Reply = Result<Value, Error>;
@@ -261,7 +274,16 @@ async fn dispatch(
     }
     let result = match (message.get("result"), message.get("error")) {
         (Some(_), None) => Ok(message["result"].take()),
-        (None, Some(error)) => Err(Error::Rpc(error["code"].as_i64().ok_or(Error::Protocol)?)),
+        (None, Some(error)) => {
+            let code = error["code"].as_i64().ok_or(Error::Protocol)?;
+            let message = super::limits::failure(&error["data"]["codexErrorInfo"]);
+            Err(match code {
+                401 => Error::RequestFailed(super::limits::AUTH),
+                429 => Error::RequestFailed(super::limits::LIMIT),
+                _ if message != super::limits::UNKNOWN => Error::RequestFailed(message),
+                _ => Error::Rpc(code),
+            })
+        }
         _ => return Err(Error::Protocol),
     };
     // Only the handshake can use ID zero. Publish the client after both writes.

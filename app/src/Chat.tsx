@@ -8,6 +8,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
+import { record, type Sample } from "./tokenUsage";
+
 export type Project = { snapshot: number; root: string };
 const headings = {
   affected: "Затронутые места",
@@ -36,7 +38,7 @@ type Reply = {
 };
 type Turn = Reply & { question: string };
 
-type Update = { delta?: string; item?: string; tool?: string; summary?: { turn: string } };
+type Update = { delta?: string; item?: string; tool?: string; summary?: Sample };
 
 export function Chat({ project, close, codex }: { project: Project; codex: boolean; close: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -82,7 +84,8 @@ export function Chat({ project, close, codex }: { project: Project; codex: boole
         let item: string | undefined;
         stream.onmessage = update => {
           if (update.summary) {
-            localStorage.setItem("codex.chat." + update.summary.turn, JSON.stringify(update.summary));
+            try { record(localStorage, update.summary); }
+            catch { setError("Не удалось сохранить расход Codex."); }
           }
           if (!active) return;
           if (update.tool) setTool(update.tool);

@@ -49,8 +49,8 @@ pub enum Error {
     Invalid,
     #[error("Нет фрагментов кода для сценария.")]
     NoCode,
-    #[error("Codex не смог создать описание сценария.")]
-    TurnFailed,
+    #[error("{0}")]
+    TurnFailed(&'static str),
     #[error("Обработка снимка прервана.")]
     Interrupted,
 }

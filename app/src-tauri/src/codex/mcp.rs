@@ -43,6 +43,18 @@ pub enum GraphError {
     Tool(String),
 }
 
+impl GraphError {
+    pub(super) fn message(&self) -> &'static str {
+        match self {
+            Self::Transport(error) => error.user_message(),
+            Self::Isolation | Self::Inventory => {
+                "Изоляция Codex не подтверждена. Режим графа отключён."
+            }
+            _ => UNAVAILABLE,
+        }
+    }
+}
+
 /// The thread and its registration are inseparable. Neither is supplied by the webview.
 struct Context {
     client: Client,
@@ -148,7 +160,11 @@ impl GraphSession {
 
     pub async fn close(&mut self) -> Result<(), GraphError> {
         if let Some(context) = self.0.take() {
-            context.close().await?;
+            // An exited process has already released its subscriptions.
+            match context.close().await {
+                Ok(()) | Err(GraphError::Transport(Error::Closed)) => {}
+                Err(error) => return Err(error),
+            }
         }
         Ok(())
     }
@@ -262,12 +278,7 @@ pub async fn select_snapshot(
         .session
         .select(&client, &executable, &database, snapshot)
         .await
-        .map_err(|error| match error {
-            GraphError::Isolation | GraphError::Inventory => {
-                "Изоляция Codex не подтверждена. Режим графа отключён."
-            }
-            _ => UNAVAILABLE,
-        })?;
+        .map_err(|error| error.message())?;
     state.snapshot = Some(snapshot);
     Ok(())
 }
@@ -277,4 +288,30 @@ pub async fn close_snapshot(selection: State<'_, Mutex<Selection>>) -> Result<()
     let mut state = selection.lock().await;
     state.database = None;
     state.session.close().await.map_err(|_| UNAVAILABLE)
+}
+
+#[tauri::command]
+pub async fn describe_codex(
+    server: State<'_, Server>,
+    login: State<'_, Login>,
+    selection: State<'_, Mutex<Selection>>,
+    stream: tauri::ipc::Channel<Value>,
+) -> Result<crate::description::Report, String> {
+    let state = selection.try_lock().map_err(|_| "Снимок занят.")?;
+    login.check_project(&server).await?;
+    let client = server.connect().await.map_err(|e| e.user_message())?;
+    let exe = std::env::current_exe()
+        .map_err(|_| UNAVAILABLE)?
+        .with_file_name("swift-graph-mcp");
+    super::descriptions::describe_snapshot(
+        &client,
+        &exe,
+        state.database.as_deref().ok_or(INVALID)?,
+        state.snapshot.ok_or(INVALID)?,
+        |v| {
+            let _ = stream.send(v);
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
