@@ -49,12 +49,14 @@ pub enum Error {
     Invalid,
     #[error("Нет фрагментов кода для сценария.")]
     NoCode,
+    #[error("Codex не смог создать описание сценария.")]
+    TurnFailed,
     #[error("Обработка снимка прервана.")]
     Interrupted,
 }
 
-struct Context {
-    entry: NodeId,
+pub(crate) struct Context {
+    pub(crate) entry: NodeId,
     input: Value,
     locations: Vec<Location>,
     uncertain: bool,
@@ -144,7 +146,7 @@ struct Answer {
 }
 
 impl Context {
-    fn request(&self) -> Value {
+    pub(crate) fn request(&self) -> Value {
         json!({
             "model":MODEL, "store":false, "reasoning_effort":"minimal", "max_completion_tokens":1000,
             "messages":[
@@ -162,12 +164,16 @@ impl Context {
         if choice["finish_reason"] != "stop" || !choice["message"]["refusal"].is_null() {
             return Err(Error::Invalid);
         }
-        let answer: Answer = serde_json::from_str(
+        self.validate(
             choice["message"]["content"]
                 .as_str()
                 .ok_or(Error::Invalid)?,
+            MODEL,
         )
-        .map_err(|_| Error::Invalid)?;
+    }
+
+    pub(crate) fn validate(&self, text: &str, model: &str) -> Result<Description, Error> {
+        let answer: Answer = serde_json::from_str(text).map_err(|_| Error::Invalid)?;
         let title = answer.title.trim();
         let summary = answer.summary.trim();
         if !(1..=80).contains(&title.chars().count())
@@ -189,9 +195,49 @@ impl Context {
             sources,
             uncertain: self.uncertain,
             truncated: self.truncated,
-            model: MODEL.into(),
+            model: model.into(),
         })
     }
+}
+
+pub(crate) async fn prepare(
+    path: PathBuf,
+    snapshot: i64,
+) -> Result<(Store, Vec<Context>, Report), Error> {
+    Ok(spawn_blocking(move || {
+        let store = Store::open(&path)?;
+        let graph = store.graph(snapshot)?;
+        let existing = store.descriptions(snapshot)?;
+        let nodes = graph
+            .records()
+            .iter()
+            .filter_map(|row| match &row.payload {
+                Record::Node { id, .. } => Some((id, &row.payload)),
+                _ => None,
+            })
+            .collect();
+        let mut report = Report {
+            snapshot,
+            created: 0,
+            skipped: 0,
+            failures: vec![],
+        };
+        let mut contexts = Vec::new();
+        for scenario in Traversal::new(&graph).events() {
+            let entry = scenario.entry;
+            if existing.contains_key(entry) {
+                report.skipped += 1;
+                continue;
+            }
+            match context(&store, snapshot, scenario, &nodes) {
+                Ok(input) => contexts.push(input),
+                Err(error) => report.failures.push((entry.clone(), error.to_string())),
+            }
+        }
+        Ok::<_, StoreError>((store, contexts, report))
+    })
+    .await
+    .map_err(|_| Error::Interrupted)??)
 }
 
 impl Agent {
@@ -218,40 +264,7 @@ impl Agent {
     /// Enrich an existing snapshot. Each completed event survives a subsequent failure.
     pub async fn describe_snapshot(&self, path: PathBuf, snapshot: i64) -> Result<Report, Error> {
         let key = self.connected_key().await.map_err(Error::Connection)?;
-        let (mut store, contexts, mut report) = spawn_blocking(move || {
-            let store = Store::open(&path)?;
-            let graph = store.graph(snapshot)?;
-            let existing = store.descriptions(snapshot)?;
-            let nodes = graph
-                .records()
-                .iter()
-                .filter_map(|row| match &row.payload {
-                    Record::Node { id, .. } => Some((id, &row.payload)),
-                    _ => None,
-                })
-                .collect();
-            let mut report = Report {
-                snapshot,
-                created: 0,
-                skipped: 0,
-                failures: vec![],
-            };
-            let mut contexts = Vec::new();
-            for scenario in Traversal::new(&graph).events() {
-                let entry = scenario.entry;
-                if existing.contains_key(entry) {
-                    report.skipped += 1;
-                    continue;
-                }
-                match context(&store, snapshot, scenario, &nodes) {
-                    Ok(input) => contexts.push(input),
-                    Err(error) => report.failures.push((entry.clone(), error.to_string())),
-                }
-            }
-            Ok::<_, StoreError>((store, contexts, report))
-        })
-        .await
-        .map_err(|_| Error::Interrupted)??;
+        let (mut store, contexts, mut report) = prepare(path, snapshot).await?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(60))

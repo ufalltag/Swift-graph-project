@@ -12,7 +12,7 @@ use std::path::Path;
 
 // Model tool surfaces are version dependent. Re-run the loopback test before expanding this pair.
 const CLI: &str = "0.177.3";
-const MODEL: &str = "gpt-5.6-luna";
+pub(in crate::codex) const MODEL: &str = "gpt-5.6-luna";
 
 pub(super) async fn parameters(
     client: &Client,

@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-12.
 //
 
+pub mod descriptions;
 pub mod login;
 pub mod mcp;
 mod server;

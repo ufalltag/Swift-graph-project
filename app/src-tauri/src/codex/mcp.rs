@@ -6,6 +6,7 @@
 //
 
 mod policy;
+pub(super) use policy::MODEL;
 #[cfg(test)]
 mod tests;
 
