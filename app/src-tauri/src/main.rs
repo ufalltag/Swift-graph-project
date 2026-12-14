@@ -74,6 +74,9 @@ fn main() {
             agent::connect_agent,
             agent::choose_project,
             analysis::analyze_project,
+            swift_graph::navigator::open_navigator,
+            swift_graph::navigator::search_scenarios,
+            swift_graph::navigator::scenario_steps,
             agent::describe_scenarios,
             analyze_sample
         ])

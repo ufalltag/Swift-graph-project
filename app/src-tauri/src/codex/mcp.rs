@@ -227,6 +227,16 @@ pub struct Selection {
     session: GraphSession,
 }
 
+impl Selection {
+    pub(crate) fn selected_database(&self, snapshot: Option<i64>) -> Option<PathBuf> {
+        if snapshot.is_some() && self.snapshot == snapshot {
+            self.database.clone()
+        } else {
+            None
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn open_snapshots(
     server: State<'_, Server>,

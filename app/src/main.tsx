@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Chat, type Project } from "./Chat";
+import { Navigator } from "./Navigator";
 import { Usage } from "./Usage";
 import { record, type Sample } from "./tokenUsage";
 import "./style.css";
@@ -116,6 +117,7 @@ function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () 
 function App() {
   const [api, setApi] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
+  const [navigating, setNavigating] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [report, setReport] = useState("");
@@ -295,6 +297,8 @@ function App() {
     field.value = "";
   }
 
+  if (navigating) return <Navigator local={!snapshots.length} initial={summary?.snapshot ?? snapshot}
+    close={() => setNavigating(false)} />;
   if (showUsage) return <Usage close={() => setShowUsage(false)} />;
   if (project) return <Chat project={project} codex={!api} close={() => {
     setProject(null);
@@ -341,6 +345,9 @@ function App() {
               {summary.warnings.map((message, i) => <p key={i}>{message}</p>)}
             </details>}
           </div>}
+          <button className="secondary" disabled={busy} onClick={() => setNavigating(true)}>
+            {summary || snapshot !== null ? "Сценарии снимка" : "Сохранённые сценарии"}
+          </button>
           {api ? <>
             <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
             <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>

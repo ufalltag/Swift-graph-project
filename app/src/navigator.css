@@ -1,0 +1,56 @@
+/*
+ *  navigator.css
+ *  Swift Graph
+ *
+ *  Created by Fayrushin Tagir on 2026-12-14.
+ */
+
+.navigator {
+  --divider: 1px solid light-dark(#d6d9df, #48484a);
+  --highlight: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-sizing: border-box;
+  width: min(100%, 920px);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px;
+  overflow-wrap: anywhere;
+}
+.navigator header { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.navigator h1 { font-size: 1.18rem; }
+.navigator header select { margin-left: auto; max-width: 46%; }
+.navigator select, .navigator input, .navigator button {
+  min-height: 34px; min-width: 0; font: inherit; border-radius: 7px;
+}
+.navigator select { text-overflow: ellipsis; padding: 4px; color: inherit; }
+.navigator button.secondary { width: auto; padding: 5px 8px; font-weight: 500; }
+.navigator section:not([hidden]) { display: flex; flex-direction: column; min-height: 0; }
+.navigator .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 10px; }
+.navigator input { grid-column: 1 / -1; }
+.navigator .count { color: var(--secondary); font-size: .88rem; margin: 12px 0 6px; }
+.navigator .hits, .navigator .chain { overflow-y: auto; border-top: var(--divider); }
+.navigator .hits button {
+  display: block; width: 100%; text-align: left; padding: 12px 10px; background: transparent;
+  color: inherit; border-radius: 0; overflow-wrap: anywhere;
+}
+.navigator .hits button + button, .navigator li + li { border-top: var(--divider); }
+.navigator .hits button:hover, .navigator .hits button:focus-visible { background: var(--highlight); }
+.navigator .hits button:focus-visible { outline-offset: -3px; }
+.navigator .hits span {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: .94rem; margin: 3px 0;
+}
+.navigator .hits small { color: var(--accent); }
+.navigator .chain { padding: 8px 8px 24px; }
+.navigator .chain h1 { margin: 12px 0 4px; }
+.navigator h2 { font-size: 1.05rem; }
+.navigator ol { padding-left: 32px; }
+.navigator li { padding: 8px 0; }
+.navigator code { font: .9rem/1.5 ui-monospace, monospace; }
+@media (max-width: 540px) {
+  .navigator { padding: 0 12px; overflow-y: auto; }
+  .navigator header { flex-wrap: wrap; }
+  .navigator header select { max-width: 100%; }
+  .navigator .filters { grid-template-columns: 1fr; }
+  .navigator section:not([hidden]), .navigator .chain { flex-shrink: 0; }
+}
