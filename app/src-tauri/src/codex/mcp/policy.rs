@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 // Model tool surfaces are version dependent. Re-run the loopback test before expanding this pair.
-const CLI: &str = "0.177.3";
+const VERIFIED_CLI: &[&str] = &["0.177.3", "0.177.4"];
 pub(in crate::codex) const MODEL: &str = "gpt-5.6-luna";
 
 pub(super) async fn parameters(
@@ -20,7 +20,7 @@ pub(super) async fn parameters(
     name: &str,
     registration: Value,
 ) -> Result<Value, GraphError> {
-    if client.server_version != CLI {
+    if !VERIFIED_CLI.contains(&client.server_version.as_str()) {
         return Err(GraphError::Isolation);
     }
     let cwd = cwd.to_str().ok_or(GraphError::Path)?;

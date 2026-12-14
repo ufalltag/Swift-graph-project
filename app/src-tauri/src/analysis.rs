@@ -154,6 +154,9 @@ async fn analyze(
 ) -> Result<Summary, Error> {
     progress("Импортируем модули…".into());
     let (root, modules) = spawn_blocking(move || {
+        if !root.is_absolute() || !root.is_dir() {
+            return Err("Папка недоступна. Проверьте полный путь и права доступа.".into());
+        }
         let root = root.canonicalize()?;
         let modules = import(&root)?;
         Ok::<_, Error>((root, modules))
@@ -287,6 +290,19 @@ mod tests {
     fn rejects_missing_project() {
         let temp = tempfile::tempdir().unwrap();
         assert!(import(temp.path()).is_err());
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_directory_before_creating_snapshot() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("graph.sqlite");
+        for root in [PathBuf::from("."), temp.path().join("missing")] {
+            let error = analyze(root, PathBuf::new(), db.clone(), |_| {})
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains("Папка недоступна"));
+            assert!(!db.exists());
+        }
     }
 
     #[tokio::test]

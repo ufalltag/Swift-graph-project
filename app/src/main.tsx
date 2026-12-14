@@ -149,11 +149,11 @@ function App() {
     void connect(null);
   }
 
-  async function chooseProject() {
+  async function chooseProject(directory?: string) {
     setBusy(true);
     setError("");
     try {
-      const path = await invoke<string | null>("choose_project", { codex: !api });
+      const path = directory ?? await invoke<string | null>("choose_project", { codex: !api });
       if (path) {
         await closeSnapshot();
         setFolder(path);
@@ -314,9 +314,25 @@ function App() {
           <p role="status">{api ? "Агент OpenAI подключён." : "Codex подключён через ChatGPT."} Выбор папки не запускает анализ.</p>
           {folder && <output>{folder}</output>}
           {folder && <button disabled={busy} onClick={analyze}>Анализ</button>}
-          <button autoFocus className={folder || snapshot !== null ? "secondary" : ""} disabled={busy} onClick={chooseProject}>
+          <button autoFocus className={folder || snapshot !== null ? "secondary" : ""} disabled={busy} onClick={() => chooseProject()}>
             {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
           </button>
+          <div role="status">{report}</div>
+          {error && <p role="alert">{error}</p>}
+          <details className="directory" key={folder}>
+            <summary>Указать путь к папке…</summary>
+            <form onSubmit={event => {
+              event.preventDefault();
+              if (busy) return;
+              event.currentTarget.closest("details")!.open = false;
+              void chooseProject(String(new FormData(event.currentTarget).get("directory")));
+            }}>
+              <label htmlFor="directory">Полный путь к папке проекта</label>
+              <input id="directory" name="directory" required pattern="/.*" title="Путь должен начинаться с /"
+                defaultValue={folder} disabled={busy} autoComplete="off" spellCheck={false} />
+              <button disabled={busy}>Выбрать папку</button>
+            </form>
+          </details>
           {summary && <div className="result">
             <strong>Сохранён снимок № {summary.snapshot}</strong>
             <div>Файлов {summary.files} · Переходов {summary.transitions} · Событий {summary.events}</div>
@@ -325,7 +341,6 @@ function App() {
               {summary.warnings.map((message, i) => <p key={i}>{message}</p>)}
             </details>}
           </div>}
-          <div role="status">{report}</div>
           {api ? <>
             <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
             <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
@@ -371,7 +386,7 @@ function App() {
       )}
       {connected && !api && <button className="secondary" disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</button>}
       {(api || connected) && <button className="secondary" disabled={busy} onClick={changeConnection}>{api ? "Вернуться к Codex" : "Сменить подключение"}</button>}
-      {error && <p role="alert">{error}</p>}
+      {!connected && error && <p role="alert">{error}</p>}
     </main>
   );
 }

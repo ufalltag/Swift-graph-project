@@ -31,6 +31,9 @@ button:disabled { opacity: 0.7; cursor: progress; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 [role="alert"] { color: light-dark(#b32119, #ff918c); margin: 12px 0 0; }
 output { display: block; overflow-wrap: anywhere; margin: 0 0 18px; font-family: ui-monospace, monospace; }
+.directory { margin: 12px 0; }
+.directory summary { color: var(--accent); cursor: pointer; }
+.directory form, .directory button { margin-top: 12px; }
 @media (max-width: 480px) { button { width: 100%; } }
 button.secondary { color: var(--accent); background: transparent; }
 button.secondary:enabled:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
