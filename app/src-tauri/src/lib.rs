@@ -6,6 +6,7 @@
 //
 
 pub mod agent;
+pub mod analysis;
 pub mod chat;
 pub mod codex;
 pub mod description;

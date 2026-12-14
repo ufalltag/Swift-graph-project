@@ -261,6 +261,8 @@ pub async fn open_snapshots(
 
 #[tauri::command]
 pub async fn select_snapshot(
+    app: tauri::AppHandle,
+    local: Option<bool>,
     snapshot: i64,
     server: State<'_, Server>,
     login: State<'_, Login>,
@@ -272,6 +274,9 @@ pub async fn select_snapshot(
         .map_err(|_| UNAVAILABLE)?
         .with_file_name("swift-graph-mcp");
     let mut state = selection.lock().await;
+    if local == Some(true) {
+        state.database = Some(crate::analysis::database(&app).map_err(|_| INVALID)?);
+    }
     let database = state.database.clone().ok_or(INVALID)?;
     state.snapshot = None;
     state

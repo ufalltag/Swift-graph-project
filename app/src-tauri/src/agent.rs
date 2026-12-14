@@ -29,6 +29,20 @@ pub struct Agent {
 }
 
 impl Agent {
+    pub(crate) async fn check_connection(
+        &self,
+        server: &crate::codex::Server,
+        login: &crate::codex::Login,
+        codex: bool,
+    ) -> Result<(), &'static str> {
+        if codex {
+            login.check_project(server).await?;
+        } else if !self.connected.load(Ordering::Acquire) {
+            return Err("Сначала подключите агента.");
+        }
+        Ok(())
+    }
+
     pub fn openai() -> Self {
         Self::new(
             "dev.ufalltag.swiftgraph.openai".into(),
@@ -143,11 +157,7 @@ pub async fn choose_project(
     login: State<'_, crate::codex::Login>,
     codex: bool,
 ) -> Result<Option<String>, &'static str> {
-    if codex {
-        login.check_project(&server).await?;
-    } else if !agent.connected.load(Ordering::Acquire) {
-        return Err("Сначала подключите агента.");
-    }
+    agent.check_connection(&server, &login, codex).await?;
     let folder = rfd::AsyncFileDialog::new()
         .set_title("Выберите папку проекта Swift")
         .pick_folder()
@@ -169,12 +179,7 @@ pub async fn describe_scenarios(
     agent: State<'_, Agent>,
     snapshot: i64,
 ) -> Result<crate::description::Report, String> {
-    use tauri::Manager;
-    let database = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("graph.sqlite");
+    let database = crate::analysis::database(&app)?;
     agent
         .describe_snapshot(database, snapshot)
         .await

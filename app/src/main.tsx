@@ -24,6 +24,9 @@ const messages = {
 
 type CodexStatus = { version: string | null; state: keyof typeof messages };
 
+type Summary = { snapshot: number; files: number; events: number; transitions: number; warnings: string[] };
+type Descriptions = { created: number; skipped: number; failures: [string, string][] };
+
 const preference = "codexSelected";
 
 function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () => void }) {
@@ -114,6 +117,7 @@ function App() {
   const [api, setApi] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [showUsage, setShowUsage] = useState(false);
+  const [summary, setSummary] = useState<Summary | null>(null);
   const [report, setReport] = useState("");
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -168,8 +172,9 @@ function App() {
   }
 
   async function closeSnapshot() {
-    if (api) return;
+    setSummary(null);
     setReport("");
+    if (api) return;
     setSnapshot(null);
     setSnapshots([]);
     await invoke("close_snapshot");
@@ -183,6 +188,7 @@ function App() {
         const choices = await invoke<[number, string][] | null>("open_snapshots");
         if (!choices) return;
         setFolder("");
+        setSummary(null);
         setSnapshots(choices);
         id = choices[0][0];
       }
@@ -214,19 +220,55 @@ function App() {
     }
   }
 
-  async function describe() {
-    setBusy(true);
-    setError("");
-    setReport("Codex создаёт описания…");
+  async function generate(id: number) {
+    setReport("Создаём описания сценариев…");
     const stream = new Channel<Sample>();
     stream.onmessage = entry => {
       try { record(localStorage, entry); }
       catch { setError("Не удалось сохранить расход Codex."); }
     };
+    const result = api
+      ? await invoke<Descriptions>("describe_scenarios", { snapshot: id })
+      : await invoke<Descriptions>("describe_codex", { stream });
+    setReport(`Создано описаний ${result.created} · Уже было ${result.skipped} · Ошибок ${result.failures.length}`);
+    if (result.failures.length) setError(result.failures[0][1]);
+  }
+
+  async function analyze() {
+    if (!folder || busy) return;
+    setBusy(true);
+    setError("");
     try {
-      const result = await invoke<{ created: number; skipped: number; failures: [string, string][] }>("describe_codex", { stream });
-      setReport(`Создано ${result.created} · Уже было ${result.skipped} · Ошибок ${result.failures.length}`);
-      if (result.failures.length) setError(result.failures[0][1]);
+      await closeSnapshot();
+      setReport("Проверяем подключение…");
+      const progress = new Channel<string>();
+      let reading = true;
+      progress.onmessage = stage => { if (reading) setReport(stage); };
+      const result = await invoke<Summary>("analyze_project", { folder, codex: !api, progress })
+        .finally(() => { reading = false; });
+      setSummary(result);
+      if (!result.events) {
+        setReport("События для описания не найдены.");
+        return;
+      }
+      if (!api) {
+        setReport("Подключаем Codex к снимку…");
+        await invoke("select_snapshot", { snapshot: result.snapshot, local: true });
+        setSnapshot(result.snapshot);
+      }
+      await generate(result.snapshot);
+    } catch (reason) {
+      setReport("");
+      setError(String(reason));
+    } finally { setBusy(false); }
+  }
+
+  async function describe() {
+    if (snapshot === null) return;
+    setBusy(true);
+    setError("");
+    try {
+      await generate(snapshot);
     } catch (reason) {
       setReport("");
       setError(String(reason));
@@ -268,12 +310,22 @@ function App() {
       </svg>
       {connected ? (
         <section>
-          <h1>Выберите проект</h1>
+          <h1>{folder ? "Анализ проекта" : "Выберите проект"}</h1>
           <p role="status">{api ? "Агент OpenAI подключён." : "Codex подключён через ChatGPT."} Выбор папки не запускает анализ.</p>
           {folder && <output>{folder}</output>}
-          <button autoFocus disabled={busy} onClick={chooseProject}>
+          {folder && <button disabled={busy} onClick={analyze}>Анализ</button>}
+          <button autoFocus className={folder || snapshot !== null ? "secondary" : ""} disabled={busy} onClick={chooseProject}>
             {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
           </button>
+          {summary && <div className="result">
+            <strong>Сохранён снимок № {summary.snapshot}</strong>
+            <div>Файлов {summary.files} · Переходов {summary.transitions} · Событий {summary.events}</div>
+            {summary.warnings.length > 0 && <details>
+              <summary>Неполный индекс · Предупреждений {summary.warnings.length}</summary>
+              {summary.warnings.map((message, i) => <p key={i}>{message}</p>)}
+            </details>}
+          </div>}
+          <div role="status">{report}</div>
           {api ? <>
             <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
             <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
@@ -292,16 +344,16 @@ function App() {
                 </option>)}
               </select>
             </div>}
-            {snapshot !== null && <button disabled={busy} onClick={() => {
+            {snapshot !== null && <button className={summary ? "secondary" : ""} disabled={busy} onClick={() => {
+              if (summary) { setProject({ snapshot, root: folder }); return; }
               const selected = snapshots.find(([id]) => id === snapshot);
               if (selected) setProject({ snapshot, root: selected[1] });
             }}>Открыть чат с Codex</button>}
             {snapshot !== null && <button className="secondary" disabled={busy} onClick={describe}>Создать описания</button>}
-            {report && <p role="status">{report}</p>}
-            <p id="snapshot-help" role="status">{snapshot !== null
+            {!folder && <p id="snapshot-help" role="status">{snapshot !== null
               ? "Codex обнаружил все 5 инструментов Swift Graph."
               : snapshots.length ? "Проверяем инструменты Swift Graph…"
-              : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>
+              : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>}
           </>}
         </section>
       ) : !api ? (

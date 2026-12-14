@@ -80,3 +80,7 @@ button.secondary:enabled:hover { background: color-mix(in srgb, var(--accent) 10
 .usage .quota, .usage details { margin: 12px 0; }
 .usage progress { width: 100%; accent-color: var(--accent); }
 .usage summary { color: var(--accent); cursor: pointer; padding: 6px 0; }
+.result, [role="alert"] { overflow-wrap: anywhere; }
+.result, section > div[role="status"]:not(:empty) { margin: 12px 0; }
+.result summary { cursor: pointer; color: var(--accent); margin-top: 6px; }
+.result p { font-size: 0.9rem; margin-bottom: 8px; }

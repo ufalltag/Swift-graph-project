@@ -5,7 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-use swift_graph::{agent, chat, codex};
+use swift_graph::{agent, analysis, chat, codex};
 
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -73,6 +73,7 @@ fn main() {
             chat::ask_change,
             agent::connect_agent,
             agent::choose_project,
+            analysis::analyze_project,
             agent::describe_scenarios,
             analyze_sample
         ])
