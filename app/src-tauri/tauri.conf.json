@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Swift Graph", "width": 720, "height": 480 }]
+    "windows": [{ "title": "Swift Graph", "width": 1240, "height": 760, "minWidth": 980, "minHeight": 580 }]
   },
   "bundle": {
     "active": true,

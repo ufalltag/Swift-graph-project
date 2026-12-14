@@ -18,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tauri::State;
+use tauri::{Manager, State};
 use tempfile::TempDir;
 use tokio::sync::Mutex;
 
@@ -329,4 +329,56 @@ pub async fn describe_codex(
     )
     .await
     .map_err(|e| e.to_string())
+}
+
+fn navigator(
+    webview: &tauri::Webview,
+    rid: tauri::ResourceId,
+) -> Result<std::sync::Arc<crate::navigator::Navigator>, &'static str> {
+    webview.resources_table().get(rid).map_err(|_| INVALID)
+}
+
+#[tauri::command]
+pub async fn open_node_chat(
+    webview: tauri::Webview,
+    rid: tauri::ResourceId,
+    codex: bool,
+    server: State<'_, Server>,
+    login: State<'_, Login>,
+    chat: State<'_, std::sync::Arc<crate::chat::Chat>>,
+) -> Result<(), String> {
+    let nav = navigator(&webview, rid)?;
+    if !codex {
+        let chat = chat.inner().clone();
+        return tokio::task::spawn_blocking(move || {
+            let store = Store::open_read_only(&nav.database).map_err(|e| e.to_string())?;
+            chat.bind(store, nav.snapshot)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    login.check_project(&server).await?;
+    let client = server.connect().await.map_err(|e| e.user_message())?;
+    let executable = std::env::current_exe()
+        .map_err(|_| UNAVAILABLE)?
+        .with_file_name("swift-graph-mcp");
+    let mut state = nav.chat.lock().await;
+    state
+        .session
+        .select(&client, &executable, &nav.database, nav.snapshot)
+        .await
+        .map_err(|e| e.message())?;
+    state.database = Some(nav.database.clone());
+    state.snapshot = Some(nav.snapshot);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn close_node_chat(
+    webview: tauri::Webview,
+    rid: tauri::ResourceId,
+) -> Result<(), &'static str> {
+    let nav = navigator(&webview, rid)?;
+    let mut state = nav.chat.lock().await;
+    state.session.close().await.map_err(|_| UNAVAILABLE)
 }

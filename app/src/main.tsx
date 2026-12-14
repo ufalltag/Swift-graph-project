@@ -9,10 +9,11 @@ import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Chat, type Project } from "./Chat";
-import { Navigator } from "./Navigator";
 import { Usage } from "./Usage";
 import { record, type Sample } from "./tokenUsage";
 import "./style.css";
+
+const Navigator = React.lazy(() => import("./Navigator").then(m => ({ default: m.Navigator })));
 
 const messages = {
   chatGpt: "Вход через ChatGPT выполнен.",
@@ -297,8 +298,10 @@ function App() {
     field.value = "";
   }
 
-  if (navigating) return <Navigator local={!snapshots.length} initial={summary?.snapshot ?? snapshot}
-    close={() => setNavigating(false)} />;
+  if (navigating) return <React.Suspense fallback={<p role="status">Открываем навигатор…</p>}>
+    <Navigator codex={!api} local={!snapshots.length} initial={summary?.snapshot ?? snapshot}
+      close={() => setNavigating(false)} />
+  </React.Suspense>;
   if (showUsage) return <Usage close={() => setShowUsage(false)} />;
   if (project) return <Chat project={project} codex={!api} close={() => {
     setProject(null);

@@ -1,0 +1,78 @@
+/*
+ *  workspace.css
+ *  Swift Graph
+ *
+ *  Created by Fayrushin Tagir on 2026-12-14.
+ */
+
+.explorer {
+  --surface: light-dark(#f5f6f8, #242426);
+  --paper: light-dark(white, #222226);
+  --wire: light-dark(#636b79, #b4bcc9);
+  --dots: light-dark(#d5d9df, #46474a);
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: clamp(256px, 23vw, 350px) minmax(0, 1fr);
+}
+.explorer .sidebar { border-right: var(--divider); background: var(--surface); }
+.explorer .sidebar .filters { grid-template-columns: 1fr; gap: 7px; }
+.explorer .filters button.secondary { display: none; }
+.explorer .filters :is(select,input) { font-size: 13px; }
+.explorer .hits button { font-size: 14px; padding: 10px 7px; }
+.explorer .hits span, .explorer .hits small { font-size: 12px; }
+.explorer .hits button[aria-current=true] { background: var(--highlight); box-shadow: inset 3px 0 var(--accent); }
+.workspace {
+  min-height: 0; min-width: 0; display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(264px, 24vw, 380px);
+}
+.workspace .canvas { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.canvas-bar { display: flex; gap: 12px; align-items: center; padding: 6px 12px; font-size: 13px; border-bottom: var(--divider); }
+.canvas-bar strong { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.canvas-bar.footer { border-top: var(--divider); border-bottom: none; color: var(--secondary); }
+.canvas-bar.footer span { flex: 1; }
+.workspace .canvas-bar button, .workspace .inspector button:not(.chat-action), .workspace .zoom button {
+  background: transparent; color: var(--accent); padding: 4px 7px; min-height: 28px; font-size: 13px;
+}
+.workspace .canvas-bar button:hover, .workspace .inspector button:not(.chat-action):hover,
+.workspace .zoom button:hover { background: var(--highlight); }
+.workspace .canvas > p { padding: 8px 16px; margin: 0; }
+.workspace .diagram { flex: 1; min-height: 0; position: relative; background: var(--surface); }
+.workspace .zoom { position: absolute; bottom: 14px; left: 12px; display: flex; align-items: center;
+  background: var(--paper); border: var(--divider); border-radius: 8px; box-shadow: 0 2px 6px #0001; }
+.workspace .zoom button:nth-child(-n+2) { font-size: 18px; min-width: 30px; }
+.workspace .react-flow__node.symbol {
+  border-radius: 11px; background: var(--paper); color: inherit; border: 1px solid var(--dots);
+  box-shadow: 0 2px 6px #0001; padding: 0; text-align: left; box-sizing: border-box;
+}
+.workspace .symbol.active, .workspace .symbol:hover { outline: 2px solid var(--accent); }
+.workspace .symbol.unknown { border: 1px dashed var(--wire); }
+.workspace .symbol.event { background: light-dark(#e1efff,#183353); border-color: var(--accent); }
+.workspace .symbol .react-flow__handle { opacity: 0; }
+.workspace .symbol button { background: transparent; text-align: left; color: inherit; width: 100%; height: 100%; padding: 6px 12px; cursor: pointer; }
+.workspace .symbol small { display: block; color: var(--accent); font-size: 11px; font-weight: 600; }
+.workspace .symbol code { font-size: 13px; line-height: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.workspace .route { position: absolute; pointer-events: all; cursor: pointer; background: var(--paper);
+  padding: 3px 7px; font: 600 11px/1.4 -apple-system, sans-serif; min-height: 22px; border: 1px solid currentColor; }
+.workspace .route:hover { background: var(--paper); outline: 2px solid var(--accent); }
+.workspace .inspector { min-height: 0; overflow: auto; border-left: var(--divider); padding: 16px; font-size: 14px; }
+.inspector h2 { font-size: 16px; margin: 0 0 8px; }
+.inspector h3 { font-size: 14px; margin: 18px 0 8px; border-top: var(--divider); padding-top: 12px; }
+.inspector .established { color: light-dark(#12714c,#66d3a6); }
+.inspector .possible { color: light-dark(#915407,#ffd18c); }
+.inspector .unresolved { color: var(--secondary); }
+.inspector .endpoints { margin-top: 10px; display: grid; justify-items: start; }
+.inspector .endpoints span { padding-left: 8px; color: var(--secondary); }
+.workspace .inspector .endpoints button, .workspace .inspector .call-row button { text-align: left; overflow-wrap: anywhere; }
+.inspector .endpoints button, .inspector pre { font-family: ui-monospace, monospace; }
+.inspector p { margin: 8px 0; font-size: 13px; }
+.inspector pre { white-space: pre-wrap; padding: 10px; border-radius: 6px; background: var(--surface); font-size: 13px; }
+.inspector small { font-size: 12px; display: block; }
+.inspector .fact { margin-bottom: 14px; }
+.inspector .fact code, .inspector .signature { display: block; font-size: 13px; margin: 4px 0; }
+.inspector .chat-action { margin-top: 14px; width: 100%; font-size: 14px; padding: 6px; }
+.inspector .call-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 6px; }
+.inspector .call-row button:last-child { flex-shrink: 0; }
+.inspector .call-row code { font-size: 13px; }
+.node-chat { border: var(--divider); padding: 0; border-radius: 14px; box-shadow: 0 20px 60px #0003; color: inherit; background: var(--paper); }
+.node-chat::backdrop { background: #10162366; }
+.node-chat .chat { height: min(680px, 85vh); width: min(850px, 90vw); }
+.node-chat .subject { max-width: 44%; }

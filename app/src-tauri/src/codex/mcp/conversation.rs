@@ -27,9 +27,10 @@ pub async fn interrupt_codex(cancel: State<'_, Cancellation>) -> Result<(), Stri
 
 #[tauri::command]
 pub async fn ask_codex(
+    webview: tauri::Webview,
+    rid: Option<tauri::ResourceId>,
     server: State<'_, Server>,
     login: State<'_, Login>,
-    selection: State<'_, Mutex<Selection>>,
     cancel: State<'_, Cancellation>,
     question: String,
     stream: Channel<Value>,
@@ -37,6 +38,9 @@ pub async fn ask_codex(
     if question.trim().is_empty() || question.chars().count() > 2000 {
         return Err("Проверьте длину вопроса.".into());
     }
+    let nav = rid.map(|id| navigator(&webview, id)).transpose()?;
+    let selection = webview.state::<Mutex<Selection>>();
+    let selection = nav.as_ref().map_or(selection.inner(), |nav| &nav.chat);
     let mut state = selection.try_lock().map_err(|_| "Снимок занят.")?;
     let db = state.database.clone().ok_or(INVALID)?;
     let snapshot = state.snapshot.ok_or(INVALID)?;

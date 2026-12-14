@@ -5,9 +5,12 @@
 //  Created by Fayrushin Tagir on 2026-12-14.
 //
 
+mod canvas;
+pub use canvas::*;
+
 use crate::{
     codex::mcp::Selection,
-    graph::{Graph, NodeId, NodeKind, Record, Target},
+    graph::{Graph, NodeId, NodeKind, Record},
     scenario::Traversal,
     store::{Store, StoreError},
 };
@@ -30,12 +33,14 @@ struct Item {
 struct Index {
     store: Store,
     graph: Graph,
+    ids: Vec<i64>,
+    snapshot: i64,
     items: Vec<Item>,
 }
 
 impl Index {
     fn new(store: Store, snapshot: i64) -> Result<Self, StoreError> {
-        let graph = store.graph(snapshot)?;
+        let (graph, ids) = store.graph_with_ids(snapshot)?;
         let mut descriptions = store.descriptions(snapshot)?;
         store.index_names(&graph, &descriptions)?;
         let mut nodes = HashMap::new();
@@ -72,6 +77,8 @@ impl Index {
         Ok(Self {
             store,
             graph,
+            ids,
+            snapshot,
             items,
         })
     }
@@ -106,46 +113,6 @@ impl Index {
             .search_names(term, u32::MAX, 0)?
             .into_iter()
             .collect())
-    }
-
-    fn steps(&self, entry: &NodeId) -> Option<Vec<Step<'_>>> {
-        let item = self.items.iter().find(|i| i.id == *entry)?;
-        let mut names = HashMap::new();
-        for &idx in &item.nodes {
-            if let Record::Node { id, name, .. } = &self.graph.records()[idx].payload {
-                names.insert(id, name.as_str());
-            }
-        }
-        let traversal = Traversal::new(&self.graph);
-        Some(
-            traversal
-                .from_node(entry)?
-                .edges
-                .into_iter()
-                .filter_map(|edge| {
-                    let Record::Execution {
-                        source,
-                        target,
-                        certainty,
-                        kind,
-                        ..
-                    } = edge
-                    else {
-                        return None;
-                    };
-                    let to = match target {
-                        Target::Resolved { node } => names[node],
-                        Target::Unresolved { reference, .. } => reference,
-                    };
-                    Some(Step {
-                        from: names[source],
-                        to,
-                        certainty,
-                        kind,
-                    })
-                })
-                .collect(),
-        )
     }
 }
 
@@ -212,15 +179,12 @@ fn terms(query: &str) -> BTreeSet<&str> {
         .collect()
 }
 
-#[derive(Serialize)]
-struct Step<'a> {
-    from: &'a str,
-    to: &'a str,
-    certainty: &'a crate::graph::Certainty,
-    kind: &'a crate::graph::TransitionKind,
+pub(crate) struct Navigator {
+    index: std::sync::Mutex<Index>,
+    pub(crate) database: std::path::PathBuf,
+    pub(crate) snapshot: i64,
+    pub(crate) chat: Mutex<Selection>,
 }
-
-struct Navigator(std::sync::Mutex<Index>);
 impl tauri::Resource for Navigator {}
 
 // A snapshot stores the target key, but not necessarily its display name.
@@ -287,9 +251,12 @@ pub async fn open_navigator(
         let index = Index::new(store, snapshot).map_err(|e| e.to_string())?;
         let modules = module_folders(&index.graph);
         let events = index.items.iter().map(|i| i.event.clone()).collect();
-        let rid = webview
-            .resources_table()
-            .add(Navigator(std::sync::Mutex::new(index)));
+        let rid = webview.resources_table().add(Navigator {
+            index: std::sync::Mutex::new(index),
+            database: path,
+            snapshot,
+            chat: Mutex::default(),
+        });
         Ok(Catalog {
             rid,
             snapshot,
@@ -313,28 +280,9 @@ pub async fn search_scenarios(
         .get::<Navigator>(rid)
         .map_err(|e| e.to_string())?;
     spawn_blocking(move || {
-        let index = navigator.0.lock().map_err(|_| "Поиск недоступен.")?;
+        let index = navigator.index.lock().map_err(|_| "Поиск недоступен.")?;
         let results = index.search(&query).map_err(|e| e.to_string())?;
         serde_json::to_value(results).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn scenario_steps(
-    webview: tauri::Webview,
-    rid: ResourceId,
-    entry: NodeId,
-) -> Result<serde_json::Value, String> {
-    let navigator = webview
-        .resources_table()
-        .get::<Navigator>(rid)
-        .map_err(|e| e.to_string())?;
-    spawn_blocking(move || {
-        let index = navigator.0.lock().map_err(|_| "Снимок недоступен.")?;
-        let steps = index.steps(&entry).ok_or("Сценарий не найден.")?;
-        serde_json::to_value(steps).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -407,11 +355,11 @@ mod tests {
         let hits = index.search("Что происходит при выборе строки?").unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].title, "Открытие статьи");
-        let steps = index.steps(&hits[0].id).unwrap();
-        assert_eq!(steps.len(), 3);
-        assert_eq!(steps[0].to, "finish");
-        assert_eq!(steps[2].to, "receiver.open()");
-        assert!(index.steps(&NodeId("finish".into())).is_none());
+        let steps = index.canvas(&hits[0].id).unwrap();
+        assert_eq!(steps["edges"].as_array().unwrap().len(), 3);
+        assert_eq!(steps["edges"][0]["target"]["node"], "finish");
+        assert_eq!(steps["edges"][2]["target"]["reference"], "receiver.open()");
+        assert!(index.canvas(&NodeId("missing".into())).is_none());
         assert_eq!(index.search("  ").unwrap().len(), 2);
         assert!(index.search("absent").unwrap().is_empty());
     }

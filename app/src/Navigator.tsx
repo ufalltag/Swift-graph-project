@@ -7,6 +7,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke, Resource } from "@tauri-apps/api/core";
+import { Workspace, type Entry } from "./Workspace";
+import { ProjectTree } from "./ProjectTree";
+import type { SymbolInfo, Names } from "./Graph";
 import "./navigator.css";
 
 type Catalog = {
@@ -17,14 +20,6 @@ type Catalog = {
   modules: Record<string, string | null>;
 };
 type Item = { id: string; event: string; title: string; summary: string; modules: string[] };
-const kinds = {
-  call: "Вызов", invoke_callback: "Вызов обработчика", async_start: "Асинхронный запуск",
-  event_delivery: "Доставка события", publish_event: "Публикация события",
-  loop_enter: "Вход в цикл", loop_iteration: "Итерация", loop_back: "Возврат к условию",
-};
-const certainty = { established: "Установлен", possible: "Возможен", unresolved: "Цель неизвестна" };
-type Step = { from: string; to: string; kind: keyof typeof kinds; certainty: keyof typeof certainty };
-
 function moduleLabels(modules: Catalog["modules"]) {
   const labels = new Map<string, string>();
   const used = new Set<string>();
@@ -40,40 +35,26 @@ function moduleLabels(modules: Catalog["modules"]) {
   return labels;
 }
 
-function Chain({ rid, item, back }: { rid: number; item: Item; back: () => void }) {
-  const [steps, setSteps] = useState<Step[]>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    invoke<Step[]>("scenario_steps", { rid, entry: item.id }).then(setSteps, e => setError(String(e)));
-  }, [rid, item.id]);
-  return <article className="chain" onKeyDown={e => { if (e.key === "Escape") back(); }}>
-    <button autoFocus className="secondary" onClick={back}>‹ К результатам</button>
-    <h1>{item.title}</h1>
-    <code>{item.event}</code>
-    <p>{item.summary}</p>
-    {error ? <p role="alert">{error}</p> : !steps ? <p role="status">Загружаем переходы…</p> : <>
-      <h2>Переходы · {steps.length}</h2>
-      {!steps.length && <p>Переходы из события не найдены.</p>}
-      <ol>{steps.map((step, index) => <li key={index}>
-        <small>{kinds[step.kind]} · {certainty[step.certainty]}</small>
-        <div><code>{step.from}</code> → <code>{step.to}</code></div>
-      </li>)}</ol>
-    </>}
-  </article>;
-}
-
-function Results({ catalog }: { catalog: Catalog }) {
+function Results({ catalog, codex }: { catalog: Catalog; codex: boolean }) {
   const [query, setQuery] = useState("");
   const [module, setModule] = useState("");
   const [event, setEvent] = useState("");
   const [items, setItems] = useState<Item[]>();
   const [error, setError] = useState("");
-  const [opened, setOpened] = useState<Item>();
+  const [opened, setOpened] = useState<Entry>();
+  const [tree, setTree] = useState(false);
+  const [names, setNames] = useState<Names>();
+  const [treeError, setTreeError] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const rows = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLButtonElement | null>(null);
   const { rid, modules, events } = catalog;
   const labels = useMemo(() => moduleLabels(modules), [modules]);
+  useEffect(() => {
+    invoke<SymbolInfo[]>("project_tree", { rid }).then(
+      list => setNames(new Map(list.map(n => [n.id, n]))),
+      e => setTreeError(String(e)));
+  }, [rid]);
   const pending = useRef<"ArrowDown" | "Enter" | null>(null);
 
   useEffect(() => {
@@ -88,8 +69,8 @@ function Results({ catalog }: { catalog: Catalog }) {
   }, [rid, query]);
 
   useEffect(() => {
-    if (!opened) (previous.current ?? search.current)?.focus();
-  }, [opened]);
+    if (!opened && !tree) (previous.current?.isConnected ? previous.current : search.current)?.focus();
+  }, [opened, tree]);
 
   function changeQuery(value: string) {
     if (value === query) return;
@@ -111,62 +92,73 @@ function Results({ catalog }: { catalog: Catalog }) {
     pending.current = null;
     if (items && key && document.activeElement === search.current) activate(key);
   }, [items]);
-  return <>
-    <section hidden={!!opened} aria-label="Поиск сценариев">
-      <div className="filters">
-        <input ref={search} type="search" aria-label="Поиск сценариев" spellCheck={false}
-          placeholder="Имя метода или вопрос о сценарии" value={query}
-          onChange={e => changeQuery(e.target.value)}
-          onKeyDown={e => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === "ArrowDown" || e.key === "Enter") {
-              e.preventDefault();
-              if (!items && !error) pending.current = e.key;
-              else activate(e.key);
-            }
-          }} />
-        <select aria-label="Модуль" value={module} onChange={e => setModule(e.target.value)}>
-          <option value="">Все модули</option>
-          {Array.from(labels, ([m, label]) => <option key={m} value={m} title={m}>{label}</option>)}
-        </select>
-        <select aria-label="Событие" value={event} onChange={e => setEvent(e.target.value)}>
-          <option value="">Все события</option>
-          {events.map(name => <option key={name}>{name}</option>)}
-        </select>
-        <button className="secondary" onClick={() => {
-          changeQuery(""); setModule(""); setEvent(""); search.current?.focus();
-        }}>Сбросить</button>
+  return <div className={opened ? "explorer" : "browse"}>
+    <div className="sidebar">
+      <div className="tabs">
+        <button aria-pressed={!tree} onClick={() => setTree(false)}>Сценарии</button>
+        <button aria-pressed={tree} onClick={() => setTree(true)}>Дерево проекта</button>
       </div>
-      {error ? <p role="alert">{error}</p> : <div className="count" role="status">
-        {!hits ? "Ищем…" : !events.length ? "В снимке нет событий." : hits.length
-          ? "Найдено сценариев · " + hits.length : "Ничего не найдено. Измените запрос или фильтры."}
-      </div>}
-      <div className="hits" ref={rows} onKeyDown={e => {
-        if (!(e.target instanceof HTMLButtonElement)) return;
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          e.preventDefault();
-          const next = e.key === "ArrowDown" ? e.target.nextElementSibling : e.target.previousElementSibling;
-          if (next instanceof HTMLButtonElement) next.focus();
-          else if (e.key === "ArrowUp") search.current?.focus();
-        }
-      }}>
-        {hits?.map(item => <button key={item.id} onClick={e => {
-          previous.current = e.currentTarget;
-          setOpened(item);
+      {treeError && <p role="alert">{treeError}</p>}
+      {tree && names && <ProjectTree names={names} labels={labels} open={info =>
+        setOpened({ id: info.id, title: info.name, summary: info.file ?? info.module })} />}
+      <section hidden={tree} aria-label="Поиск сценариев">
+        <div className="filters">
+          <input ref={search} type="search" aria-label="Поиск сценариев" spellCheck={false}
+            placeholder={opened ? "Метод или вопрос" : "Имя метода или вопрос о сценарии"} value={query}
+            onChange={e => changeQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "ArrowDown" || e.key === "Enter") {
+                e.preventDefault();
+                if (!items && !error) pending.current = e.key;
+                else activate(e.key);
+              }
+            }} />
+          <select aria-label="Модуль" value={module} onChange={e => setModule(e.target.value)}>
+            <option value="">Все модули</option>
+            {Array.from(labels, ([m, label]) => <option key={m} value={m} title={m}>{label}</option>)}
+          </select>
+          <select aria-label="Событие" value={event} onChange={e => setEvent(e.target.value)}>
+            <option value="">Все события</option>
+            {events.map(name => <option key={name}>{name}</option>)}
+          </select>
+          <button className="secondary" onClick={() => {
+            changeQuery(""); setModule(""); setEvent(""); search.current?.focus();
+          }}>Сбросить</button>
+        </div>
+        {error ? <p role="alert">{error}</p> : <div className="count" role="status">
+          {!hits ? "Ищем…" : !events.length ? "В снимке нет событий." : hits.length
+            ? "Найдено сценариев · " + hits.length : "Ничего не найдено. Измените запрос или фильтры."}
+        </div>}
+        <div className="hits" ref={rows} onKeyDown={e => {
+          if (!(e.target instanceof HTMLButtonElement)) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const next = e.key === "ArrowDown" ? e.target.nextElementSibling : e.target.previousElementSibling;
+            if (next instanceof HTMLButtonElement) next.focus();
+            else if (e.key === "ArrowUp") search.current?.focus();
+          }
         }}>
-          <strong>{item.title}</strong>
-          <span>{item.summary}</span>
-          <small>{item.event} · {item.modules.map(m => labels.get(m)).join(", ")}</small>
-        </button>)}
-      </div>
-    </section>
-    {opened && <Chain rid={rid} item={opened} back={() => setOpened(undefined)} />}
-  </>;
+          {hits?.map(item => <button key={item.id} aria-current={opened?.id === item.id} onClick={e => {
+            previous.current = e.currentTarget;
+            setOpened(item);
+          }}>
+            <strong>{item.title}</strong>
+            <span>{item.summary}</span>
+            <small>{item.event} · {item.modules.map(m => labels.get(m)).join(", ")}</small>
+          </button>)}
+        </div>
+      </section>
+    </div>
+    {opened && names && <Workspace key={opened.id} rid={rid} names={names} entry={opened} codex={codex}
+      project={{ snapshot: catalog.snapshot, root: catalog.snapshots.find(([id]) => id === catalog.snapshot)![1] }}
+      back={() => setOpened(undefined)} />}
+  </div>;
 }
 
-type Props = { local: boolean; initial: number | null; close: () => void };
+type Props = { codex: boolean; local: boolean; initial: number | null; close: () => void };
 
-export function Navigator({ local, initial, close }: Props) {
+export function Navigator({ codex, local, initial, close }: Props) {
   const [snapshot, setSnapshot] = useState(initial);
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, setError] = useState("");
@@ -192,7 +184,7 @@ export function Navigator({ local, initial, close }: Props) {
         </option>)}
       </select>}
     </header>
-    {error ? <p role="alert">{error}</p> : catalog ? <Results catalog={catalog} /> :
+    {error ? <p role="alert">{error}</p> : catalog ? <Results catalog={catalog} codex={codex} /> :
       <p role="status">Открываем снимок…</p>}
   </main>;
 }

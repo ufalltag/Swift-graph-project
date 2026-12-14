@@ -77,6 +77,11 @@ fn main() {
             swift_graph::navigator::open_navigator,
             swift_graph::navigator::search_scenarios,
             swift_graph::navigator::scenario_steps,
+            swift_graph::navigator::inspect_edge,
+            swift_graph::navigator::project_tree,
+            swift_graph::navigator::node_calls,
+            codex::mcp::open_node_chat,
+            codex::mcp::close_node_chat,
             agent::describe_scenarios,
             analyze_sample
         ])

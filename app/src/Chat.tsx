@@ -40,7 +40,12 @@ type Turn = Reply & { question: string };
 
 type Update = { delta?: string; item?: string; tool?: string; summary?: Sample };
 
-export function Chat({ project, close, codex }: { project: Project; codex: boolean; close: () => void }) {
+type Context = { rid: number; subject: string };
+
+export function Chat({ project, close, codex, context }: {
+  project: Project; codex: boolean; close: () => void; context?: Context;
+}) {
+  const prefix = context ? context.subject + "\n" : "";
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,6 +77,7 @@ export function Chat({ project, close, codex }: { project: Project; codex: boole
   async function ask(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !question.trim()) return;
+    const prompt = prefix + question;
     setBusy(true);
     setStopping(false);
     setDraft("");
@@ -95,12 +101,12 @@ export function Chat({ project, close, codex }: { project: Project; codex: boole
             setDraft(previous => (reset ? "" : previous) + update.delta);
           }
         };
-        return invoke<Reply>("ask_codex", { question, stream });
+        return invoke<Reply>("ask_codex", { question: prompt, stream, rid: context?.rid });
       };
       const askApi = () => {
         const history = turns.slice(-2).map(({ question, assessment }) =>
           JSON.stringify({ question, assessment })).join("\n").slice(-6000);
-        return invoke<Reply>("ask_change", { question, history });
+        return invoke<Reply>("ask_change", { question: prompt, history });
       };
       const reply = await (codex ? askCodex() : askApi());
       setTurns([...turns, { question, ...reply }]);
@@ -120,6 +126,7 @@ export function Chat({ project, close, codex }: { project: Project; codex: boole
           <h1>Оценка изменения{codex && " · Codex"}</h1>
           <small title={project.root}>{project.root.split("/").pop()} · Снимок №{project.snapshot}</small>
         </div>
+        {context && <small className="subject">{context.subject}</small>}
         <button className="secondary" disabled={busy} onClick={close}>Закрыть чат</button>
       </header>
       <section className="thread" aria-live="polite">
@@ -157,7 +164,7 @@ export function Chat({ project, close, codex }: { project: Project; codex: boole
         {busy && <small role="status">{stopping ? "Останавливаем запрос…" : draft ? "Черновик · ссылки ещё не проверены" : tool ? "Проверяем граф · " + tool : "Агент проверяет связи и исходники…"}</small>}
         <div>
           <input ref={input} autoFocus aria-label="Вопрос об изменении" placeholder="Спросите об изменении в коде"
-            maxLength={2000} value={question} onChange={event => setQuestion(event.target.value)} disabled={busy} />
+            maxLength={2000 - prefix.length} value={question} onChange={event => setQuestion(event.target.value)} disabled={busy} />
           {codex && busy
             ? <button type="button" disabled={stopping} onClick={stop}>Остановить</button>
             : <button type="submit" disabled={busy || !question.trim()}>Спросить</button>}

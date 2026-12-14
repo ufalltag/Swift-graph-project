@@ -233,9 +233,14 @@ impl Chat {
         let (snapshot, root) = store
             .latest()
             .map_err(|_| "В базе нет снимков Swift Graph.")?;
+        self.bind(store, snapshot)?;
+        Ok(Project { snapshot, root })
+    }
+
+    pub(crate) fn bind(&self, store: Store, snapshot: i64) -> Result<(), String> {
         let graph = Snapshot::new(store, snapshot).map_err(|e| e.to_string())?;
         *self.0.lock().map_err(|_| INTERRUPTED)? = Some(Arc::new(Mutex::new(graph)));
-        Ok(Project { snapshot, root })
+        Ok(())
     }
 
     pub async fn ask(

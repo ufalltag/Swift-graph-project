@@ -9,14 +9,14 @@
   --divider: 1px solid light-dark(#d6d9df, #48484a);
   --highlight: color-mix(in srgb, var(--accent) 10%, transparent);
   box-sizing: border-box;
-  width: min(100%, 920px);
+  width: 100%;
   height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 0 20px;
+  padding: 0;
   overflow-wrap: anywhere;
 }
-.navigator header { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.navigator header { display: flex; align-items: center; gap: 12px; padding: 8px 18px; border-bottom: var(--divider); }
 .navigator h1 { font-size: 1.18rem; }
 .navigator header select { margin-left: auto; max-width: 46%; }
 .navigator select, .navigator input, .navigator button {
@@ -28,7 +28,7 @@
 .navigator .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 10px; }
 .navigator input { grid-column: 1 / -1; }
 .navigator .count { color: var(--secondary); font-size: .88rem; margin: 12px 0 6px; }
-.navigator .hits, .navigator .chain { overflow-y: auto; border-top: var(--divider); }
+.navigator .hits { overflow-y: auto; border-top: var(--divider); }
 .navigator .hits button {
   display: block; width: 100%; text-align: left; padding: 12px 10px; background: transparent;
   color: inherit; border-radius: 0; overflow-wrap: anywhere;
@@ -41,16 +41,15 @@
   font-size: .94rem; margin: 3px 0;
 }
 .navigator .hits small { color: var(--accent); }
-.navigator .chain { padding: 8px 8px 24px; }
-.navigator .chain h1 { margin: 12px 0 4px; }
-.navigator h2 { font-size: 1.05rem; }
-.navigator ol { padding-left: 32px; }
-.navigator li { padding: 8px 0; }
 .navigator code { font: .9rem/1.5 ui-monospace, monospace; }
-@media (max-width: 540px) {
-  .navigator { padding: 0 12px; overflow-y: auto; }
-  .navigator header { flex-wrap: wrap; }
-  .navigator header select { max-width: 100%; }
-  .navigator .filters { grid-template-columns: 1fr; }
-  .navigator section:not([hidden]), .navigator .chain { flex-shrink: 0; }
-}
+.navigator .browse { width: min(890px, 100%); margin: 0 auto; min-height: 0; }
+.navigator .sidebar { display: flex; flex-direction: column; min-height: 0; height: 100%; box-sizing: border-box; padding: 14px; }
+.navigator .tabs { display: flex; background: light-dark(#e9eaed, #343438); border-radius: 8px; padding: 2px; margin-bottom: 14px; }
+.navigator .tabs button { font-size: 13px; font-weight: 500; flex: 1; padding: 3px; min-height: 28px; color: inherit; background: transparent; }
+.navigator .tabs button[aria-pressed=true] { background: light-dark(white,#55555b); box-shadow: 0 1px 3px #0002; }
+.navigator .tree { overflow: auto; font-size: 14px; padding: 4px; }
+.navigator .tree details > :not(summary) { margin-left: 15px; }
+.navigator .tree summary { cursor: pointer; font-weight: 550; padding: 5px 0; }
+.navigator .tree button { display: block; min-height: 28px; padding: 4px 6px; text-align: left; background: transparent; color: inherit; overflow-wrap: anywhere; }
+.navigator .tree button:hover { background: var(--highlight); }
+.navigator .tree small { color: var(--accent); font-size: 12px; }

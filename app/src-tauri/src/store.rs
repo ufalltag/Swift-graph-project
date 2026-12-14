@@ -151,6 +151,10 @@ impl Store {
     }
 
     pub fn graph(&self, snapshot: i64) -> Result<Graph> {
+        self.graph_with_ids(snapshot).map(|(graph, _)| graph)
+    }
+
+    pub(crate) fn graph_with_ids(&self, snapshot: i64) -> Result<(Graph, Vec<i64>)> {
         self.0.query_row(
             "SELECT id FROM snapshots WHERE id=?",
             [snapshot],
@@ -158,13 +162,15 @@ impl Store {
         )?;
         let mut stmt = self
             .0
-            .prepare("SELECT envelope FROM records WHERE snapshot=? ORDER BY id")?;
+            .prepare("SELECT id,envelope FROM records WHERE snapshot=? ORDER BY id")?;
         let mut rows = stmt.query([snapshot])?;
         let mut records = Vec::new();
+        let mut ids = Vec::new();
         while let Some(row) = rows.next()? {
-            records.push(serde_json::from_str(&row.get::<_, String>(0)?)?);
+            ids.push(row.get(0)?);
+            records.push(serde_json::from_str(&row.get::<_, String>(1)?)?);
         }
-        Ok(crate::graph::validate(records.into_iter().map(Ok))?)
+        Ok((crate::graph::validate(records.into_iter().map(Ok))?, ids))
     }
 
     pub fn open(path: &Path) -> Result<Self> {
@@ -251,6 +257,12 @@ impl Store {
     pub fn call_source(&self, snapshot: i64, edge: i64) -> Result<String> {
         let (text, range) = self.call_file(snapshot, edge)?;
         Ok(text[range].to_owned())
+    }
+
+    pub(crate) fn inspected_source(&self, snapshot: i64, edge: i64) -> Result<(usize, String)> {
+        let (text, range) = self.call_file(snapshot, edge)?;
+        let line = text[..range.start].bytes().filter(|b| *b == b'\n').count() + 1;
+        Ok((line, text[range].chars().take(4096).collect()))
     }
 
     /// One-based line number and the whole first line of the call expression.
