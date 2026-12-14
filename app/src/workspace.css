@@ -39,6 +39,7 @@
 .workspace .zoom { position: absolute; bottom: 14px; left: 12px; display: flex; align-items: center;
   background: var(--paper); border: var(--divider); border-radius: 8px; box-shadow: 0 2px 6px #0001; }
 .workspace .zoom button:nth-child(-n+2) { font-size: 18px; min-width: 30px; }
+.workspace .react-flow { color-scheme: inherit; }
 .workspace .react-flow__node.symbol {
   border-radius: 11px; background: var(--paper); color: inherit; border: 1px solid var(--dots);
   box-shadow: 0 2px 6px #0001; padding: 0; text-align: left; box-sizing: border-box;
@@ -76,3 +77,19 @@
 .node-chat::backdrop { background: #10162366; }
 .node-chat .chat { height: min(680px, 85vh); width: min(850px, 90vw); }
 .node-chat .subject { max-width: 44%; }
+.workspace .route[aria-pressed=true] { border-width: 3px; }
+.workspace .route:focus-visible, .workspace .symbol button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.workspace .inspector { min-width: 0; }
+.inspector .signature { overflow-wrap: anywhere; user-select: text; line-height: 1.55; }
+.workspace .shortcuts { position: relative; }
+.shortcuts summary { cursor: pointer; color: var(--accent); }
+.shortcuts div {
+  position: absolute; z-index: 6; bottom: calc(100% + 12px); right: 0; width: 232px;
+  background: var(--paper); color: light-dark(#191b20,#f5f5f7); border: var(--divider);
+  padding: 10px 14px; border-radius: 8px; box-shadow: 0 3px 14px #0002; line-height: 1.75;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace *, .workspace *::before, .workspace *::after {
+    animation: none !important; transition: none !important; scroll-behavior: auto !important;
+  }
+}

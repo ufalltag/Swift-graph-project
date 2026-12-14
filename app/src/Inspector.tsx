@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { certainty, kinds, symbols, targetName, type Link, type Names, type SymbolInfo } from "./Graph";
+import { certainty, fullName, kinds, symbols, targetName, type Link, type Names, type SymbolInfo } from "./Graph";
 
 type Location = { file: string; start_byte: number; end_byte: number; revision: string };
 type Proof = {
@@ -60,7 +60,7 @@ export function Inspector({ edge, rid, names, focus }: Actions & { edge: Link })
     <h2>{kinds[edge.kind]} · № {edge.id}</h2>
     <strong className={edge.certainty}>{certainty[edge.certainty]}{edge.external && " · Внешний"}</strong>
     <div className="endpoints">
-      <button onClick={() => focus(edge.source)}>{names.get(edge.source)?.name}</button>
+      <button onClick={() => focus(edge.source)}>{fullName(names.get(edge.source)!, names)}</button>
       <span>↓</span>
       {target.kind === "resolved" ? <button onClick={() => focus(target.node)}>{targetName(edge, names)}</button>
         : <><code>{target.reference}</code><p>{target.reason}</p></>}
@@ -80,7 +80,7 @@ export function Callers({ node, rid, names, focus, inspect, chat }: Actions & { 
   }, [rid, node.id]);
   return <aside className="inspector" aria-label="Связи узла">
     <h2>{symbols[node.kind]} · {node.id}</h2>
-    <code className="signature">{node.name}</code>
+    <code className="signature">{fullName(node, names)}</code>
     <small>{node.file}</small>
     {node.api && <p>{node.api.summary}<br /><small>{node.api.sdk} · {node.api.path}:{node.api.line}</small></p>}
     <button className="chat-action" onClick={chat}>Чат по сценарию</button>
@@ -91,7 +91,7 @@ export function Callers({ node, rid, names, focus, inspect, chat }: Actions & { 
         <h3>{incoming ? "Входящие" : "Исходящие"} · {calls[direction].length}</h3>
         {calls[direction].map(link => {
           const id = incoming ? link.source : link.target.kind === "resolved" ? link.target.node : undefined;
-          const name = id ? names.get(id)!.name : targetName(link, names);
+          const name = id ? fullName(names.get(id)!, names) : targetName(link, names);
           return <div className="call-row" key={link.id}>
             <button onClick={() => id ? focus(id) : inspect(link)}>
               <code>{name}</code>

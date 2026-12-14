@@ -6,6 +6,7 @@
  */
 
 .navigator {
+  background: light-dark(white, #1d1d1f); color: light-dark(#191b20, #f5f5f7);
   --divider: 1px solid light-dark(#d6d9df, #48484a);
   --highlight: color-mix(in srgb, var(--accent) 10%, transparent);
   box-sizing: border-box;
@@ -19,6 +20,7 @@
 .navigator header { display: flex; align-items: center; gap: 12px; padding: 8px 18px; border-bottom: var(--divider); }
 .navigator h1 { font-size: 1.18rem; }
 .navigator header select { margin-left: auto; max-width: 46%; }
+.navigator header select + select { margin-left: 0; }
 .navigator select, .navigator input, .navigator button {
   min-height: 34px; min-width: 0; font: inherit; border-radius: 7px;
 }

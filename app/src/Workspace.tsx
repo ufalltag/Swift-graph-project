@@ -8,14 +8,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Chat, type Project } from "./Chat";
-import { Graph, type Link, type Names } from "./Graph";
+import type { Viewport } from "@xyflow/react";
+import { Graph, type Camera, type Link, type Names } from "./Graph";
 import { Inspector, Callers } from "./Inspector";
 import "./workspace.css";
 
 export type Entry = { id: string; title: string; summary: string };
 type Props = { entry: Entry; rid: number; names: Names; codex: boolean; project: Project; back: () => void };
 type Selection = { node: string } | { edge: Link };
-type View = { root: string; selection?: Selection; expanded: boolean };
+type View = { root: string; selection?: Selection; expanded: boolean; restore?: Viewport };
 
 function NodeChat({ rid, project, codex, subject, close }: {
   rid: number; project: Project; codex: boolean; subject: string; close: () => void;
@@ -40,6 +41,7 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
   const [error, setError] = useState("");
   const [chat, setChat] = useState("");
   const [busy, setBusy] = useState(false);
+  const camera = useRef<Camera | null>(null);
   const title = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -51,12 +53,30 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
       e => { if (current) setError(String(e)); });
     return () => { current = false; };
   }, [root, rid]);
+  useEffect(() => {
+    // Removing the focused inspector row or branch must not strand shortcuts on the document.
+    if (document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+  }, [view]);
   const links = useMemo(() => graph?.root === root
     ? graph.edges.filter(edge => expanded || edge.preferred) : [], [graph, expanded, root]);
 
+  const alternative = graph?.edges.find(e => !e.preferred);
   function visit(next: View) {
-    setHistory(old => [...old.slice(-49), view]);
-    setView(next);
+    const restore = camera.current?.getViewport();
+    setHistory(old => [...old.slice(-49), { ...view, restore }]);
+    setView({ ...next, restore: undefined });
+  }
+  function toggle() {
+    if (!alternative) return;
+    if (expanded) {
+      // Return directly to the point where this branch was opened, even after inspecting its nodes.
+      let index = history.length - 1;
+      while (index >= 0 && (history[index].root !== root || history[index].expanded)) index--;
+      if (index >= 0) {
+        setView(history[index]);
+        setHistory(history.slice(0, index));
+      } else visit({ root, expanded: false });
+    } else visit({ root, expanded: true, selection: { edge: alternative } });
   }
   function undo() {
     if (!history.length) return back();
@@ -98,8 +118,35 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
   const actions = { rid, names, focus, inspect };
   return <div className="workspace" onKeyDown={e => {
     if (chat || busy) return;
-    if (e.key === "Escape") back();
-    if (e.metaKey && e.key === "[") undo();
+    if (e.key === "Escape") return back();
+    if (e.metaKey && e.code === "BracketLeft") { e.preventDefault(); return undo(); }
+    const flow = camera.current;
+    if (e.metaKey || e.ctrlKey || e.altKey || !flow || graph?.root !== root) return;
+    const { x, y, zoom } = flow.getViewport();
+    switch (e.code) {
+      case "Backspace": undo(); break;
+      case "KeyB": if (!e.repeat) toggle(); break;
+      case "KeyT": if (edge?.target.kind === "resolved") focus(edge.target.node); break;
+      case "KeyS": focus(edge?.source ?? root); break;
+      case "KeyN":
+      case "KeyP": {
+        if (!links.length) return;
+        const i = links.findIndex(link => link.id === edge?.id);
+        const next = e.code === "KeyN" ? i + 1 : (i < 0 ? 0 : i) - 1;
+        inspect(links[(next + links.length) % links.length]);
+        break;
+      }
+      case "Equal": void flow.zoomIn(); break;
+      case "Minus": void flow.zoomOut(); break;
+      case "ArrowUp": case "ArrowDown": case "ArrowLeft": case "ArrowRight":
+        if ((e.target as HTMLElement).closest(".inspector")) return;
+        void flow.setViewport({ zoom,
+          x: x + (e.code === "ArrowLeft" ? 64 : e.code === "ArrowRight" ? -64 : 0),
+          y: y + (e.code === "ArrowUp" ? 64 : e.code === "ArrowDown" ? -64 : 0) });
+        break;
+      default: return;
+    }
+    e.preventDefault();
   }}>
     <div className="canvas">
       <div className="canvas-bar">
@@ -111,11 +158,16 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
       {busy && <p role="status">Подключаем чат…</p>}
       {graph?.root === root && <>
         <Graph key={root} root={root} links={links} names={names} selected={edge?.id} node={node ?? (!edge ? root : undefined)}
-          focus={focus} inspect={inspect} />
+          camera={camera} restore={view.restore} focus={focus} inspect={inspect} />
         <div className="canvas-bar footer">
           <span>Переходы · {links.length} из {graph.edges.length}</span>
-          {graph.edges.some(e => !e.preferred) && <button aria-pressed={expanded}
-            onClick={() => visit({ root, expanded: !expanded })}>{expanded ? "Основной путь" : "Все ветви"}</button>}
+          <details className="shortcuts">
+            <summary>Клавиши</summary>
+            <div>Стрелки — сдвиг графа<br />− / + — масштаб<br />N / P — следующий / предыдущий переход<br />
+              S / T — откуда / куда<br />B — все ветви / основной путь<br />⌫ — назад<br />Esc — закрыть граф</div>
+          </details>
+          {alternative && <button aria-pressed={expanded}
+            onClick={toggle}>{expanded ? "Основной путь" : "Все ветви"}</button>}
           {root !== entry.id && <button onClick={() => visit({ root: entry.id, expanded: false })}>К началу</button>}
         </div>
       </>}

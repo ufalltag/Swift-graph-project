@@ -173,10 +173,16 @@ export function Navigator({ codex, local, initial, close }: Props) {
     return () => { active = false; void resource?.close(); };
   }, [local, snapshot]);
 
-  return <main className="navigator">
+  const [theme, setTheme] = useState("light dark");
+  return <main className="navigator" style={{ colorScheme: theme }}>
     <header>
       <button className="secondary" onClick={close}>‹ Проект</button>
       <h1>Сценарии</h1>
+      <select aria-label="Оформление" value={theme} onChange={e => setTheme(e.target.value)}>
+        <option value="light dark">Как в системе</option>
+        <option value="light">Светлая тема</option>
+        <option value="dark">Тёмная тема</option>
+      </select>
       {catalog && <select aria-label="Снимок" value={catalog.snapshot} disabled={!local}
         onChange={e => { setCatalog(undefined); setSnapshot(Number(e.target.value)); }}>
         {catalog.snapshots.map(([id, path]) => <option key={id} value={id} title={path}>

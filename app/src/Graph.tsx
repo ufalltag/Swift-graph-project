@@ -5,11 +5,11 @@
 //  Created by Fayrushin Tagir on 2026-12-14.
 //
 
-import { useEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { Graph as Layout, layout } from "@dagrejs/dagre";
 import {
   ReactFlow, Background, BaseEdge, EdgeLabelRenderer, MarkerType,
-  type Edge, type EdgeProps, type Node, type ReactFlowInstance,
+  type Viewport, type Edge, type EdgeProps, type Node, type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
@@ -34,12 +34,17 @@ export type Link = {
   kind: keyof typeof kinds; certainty: keyof typeof certainty; external: boolean; preferred?: string;
 };
 export type Names = Map<string, SymbolInfo>;
+export function fullName(info: SymbolInfo, names: Names) {
+  const parent = info.parent && names.get(info.parent);
+  return info.kind === "method" && parent && ["type", "extension", "protocol"].includes(parent.kind)
+    ? parent.name + "." + info.name : info.name;
+}
 export function targetName(link: Link, names: Names) {
-  return link.target.kind === "resolved" ? names.get(link.target.node)!.name : link.target.reference;
+  return link.target.kind === "resolved" ? fullName(names.get(link.target.node)!, names) : link.target.reference;
 }
 
 type Point = { x: number; y: number };
-type Route = Edge<{ points: Point[]; caption: string; select: () => void }>;
+type Route = Edge<{ points: Point[]; caption: string; active: boolean; description: string; reveal: () => void; select: () => void }>;
 function Transition({ id, data, markerEnd, style }: EdgeProps<Route>) {
   if (!data) return null;
   const { points, caption, select } = data;
@@ -48,10 +53,10 @@ function Transition({ id, data, markerEnd, style }: EdgeProps<Route>) {
   return <>
     <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} />
     <EdgeLabelRenderer>
-      <button className="route nodrag nopan" style={{
+      <button className="route nodrag nopan" aria-pressed={data.active} aria-label={data.description} style={{
         transform: "translate(-50%, -50%) translate(" + center.x + "px," + center.y + "px)",
         color: style?.stroke,
-      }} onClick={select}>{caption}</button>
+      }} onFocus={e => { if (e.target.matches(":focus-visible")) data.reveal(); }} onClick={select}>{caption}</button>
     </EdgeLabelRenderer>
   </>;
 }
@@ -80,41 +85,61 @@ function arrange(root: string, links: Link[]) {
   return { graph, nodes, targets, paths };
 }
 
+export type Camera = ReactFlowInstance<Node, Route>;
 type GraphProps = {
+  camera: MutableRefObject<Camera | null>; restore?: Viewport;
   root: string; links: Link[]; names: Names; selected?: number; node?: string;
   inspect: (link: Link) => void; focus: (id: string) => void;
 };
 
-export function Graph({ root, links, names, node, selected, inspect, focus }: GraphProps) {
+export function Graph({ camera: flow, restore, root, links, names, node, selected, inspect, focus }: GraphProps) {
   const { graph, nodes, targets, paths } = useMemo(() => arrange(root, links), [root, links]);
-  const flow = useRef<ReactFlowInstance<Node, Route> | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   function center(id: string) {
     const { x, y } = graph.node(symbolKey(id));
     const offset = (frame.current?.clientHeight ?? 400) / 2;
     const zoom = Math.max(0.7, Math.min(1, ((frame.current?.clientWidth ?? 640) - 36) / 720));
     void flow.current?.setCenter(x, y + (id === root ? (offset - 62) / zoom : 0), { zoom });
-
   }
-  useEffect(() => {
-    if (!node || !flow.current || !frame.current) return;
-    const { x, y } = graph.node(symbolKey(node));
-    const { x: left, y: top, zoom } = flow.current.getViewport();
-    const cx = x * zoom + left, cy = y * zoom + top;
-    const margin = width * zoom / 2;
+  function reveal(point: Point) {
+    if (!flow.current || !frame.current) return;
+    const { x, y, zoom } = flow.current.getViewport();
+    const cx = point.x * zoom + x, cy = point.y * zoom + y;
+    const margin = width * zoom / 2 + 6;
     if (cx < margin || cx > frame.current.clientWidth - margin ||
-        cy < 40 || cy > frame.current.clientHeight - 80) center(node);
-  }, [node, graph]);
+        cy < height * zoom / 2 + 6 || cy > frame.current.clientHeight - height * zoom / 2 - 60) {
+      void flow.current.setCenter(point.x, point.y, { zoom: Math.max(zoom, 0.8) });
+    }
+  }
+  function position(initial: boolean) {
+    if (restore) {
+      void flow.current?.setViewport(restore);
+      return;
+    }
+    if (initial) center(root);
+    if (node) reveal(graph.node(symbolKey(node)));
+    else if (selected !== undefined) {
+      const route = paths.find(p => p.link.id === selected);
+      if (!route || (initial && route === paths[0])) return;
+      const points = graph.edge(route.source, route.target, route.id).points;
+      reveal(points[Math.floor(points.length / 2)]);
+    }
+  }
+  useLayoutEffect(() => {
+    if (flow.current) position(false);
+  }, [node, selected, graph, restore]);
+  useLayoutEffect(() => () => { flow.current = null; }, [flow]);
   const boxes: Node[] = graph.nodes().map(key => {
     const { x, y } = graph.node(key);
     const unresolved = targets.get(key);
     const id = nodes.get(key);
     const info = id === undefined ? undefined : names.get(id);
-    const title = info ? info.name : targetName(unresolved!, names);
+    const title = info ? fullName(info, names) : targetName(unresolved!, names);
     return {
       id: key, style: { pointerEvents: "all" }, position: { x: x - width / 2, y: y - height / 2 }, width, height,
       className: "symbol " + (info?.kind ?? "unknown") + (id === node && info ? " active" : ""),
       data: { label: <button title={title} className="nodrag nopan"
+        onFocus={e => { if (e.target.matches(":focus-visible")) reveal({ x, y }); }}
         onClick={() => info ? focus(info.id) : inspect(unresolved!)}>
         <small>{info ? symbols[info.kind] : "Цель неизвестна"}</small>
         <code>{title}</code>
@@ -127,7 +152,9 @@ export function Graph({ root, links, names, node, selected, inspect, focus }: Gr
     const color = active ? "var(--accent)" : "var(--wire)";
     const suffix = link.certainty === "possible" ? " ?" : link.certainty === "unresolved" ? " …" : "";
     return { id, source, target, type: "transition",
-      data: { points, caption: kinds[link.kind] + suffix, select: () => inspect(link) },
+      data: { points, active, caption: kinds[link.kind] + suffix,
+        description: kinds[link.kind] + " · " + certainty[link.certainty] + " · № " + id + " → " + targetName(link, names),
+        reveal: () => reveal(points[Math.floor(points.length / 2)]), select: () => inspect(link) },
       markerEnd: { type: MarkerType.ArrowClosed, color },
       style: { stroke: color, strokeWidth: active ? 2.8 : 1.7,
         strokeDasharray: link.certainty === "possible" ? "7 4" : link.certainty === "unresolved" ? "2 4" : undefined },
@@ -135,8 +162,9 @@ export function Graph({ root, links, names, node, selected, inspect, focus }: Gr
   });
   return <div ref={frame} className="diagram">
     <ReactFlow<Node, Route> nodes={boxes} edges={routes} edgeTypes={edgeTypes}
-      onInit={instance => { flow.current = instance; center(root); }}
+      onInit={instance => { flow.current = instance; position(true); }}
       onEdgeClick={(_, edge) => edge.data?.select()}
+      zoomOnDoubleClick={false} autoPanOnNodeFocus={false} panActivationKeyCode={null}
       nodesDraggable={false} nodesConnectable={false} elementsSelectable={false}
       nodesFocusable={false} edgesFocusable={false} deleteKeyCode={null} minZoom={0.05} maxZoom={2}>
       <Background gap={20} size={1} color="var(--dots)" />
