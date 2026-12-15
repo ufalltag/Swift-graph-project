@@ -33,6 +33,11 @@ FILES = {
     "A": "ArticleCoordinator.swift", "C": "ArticleViewController.swift",
     "D": "MWKDataStore.m", "H": "ArticleFetcher.swift",
 }
+HOLDOUT = "docs/reference/clear-history.md"
+history = Path(ROOT, HOLDOUT).read_text()
+FILES.update(re.findall(r"^- ([A-Z]) = (?:.*/)(.+[.]swift)$", history, re.M))
+S2 = "\n".join(" ".join(line.strip("|").split("|")) for line in history.splitlines()
+               if line.startswith("| H"))
 CONTROL = """
 P1.1 S39 S37 S28 call established internal
 P2.1 S49 S42 S32 call possible internal
@@ -107,6 +112,9 @@ E22 C917 C898 WKWebView.load(_:) call established external
 # Expected base names from the reference declarations. Lines distinguish
 # overloads, implementations of open(trace:) and the two start() methods.
 SYMBOLS = {
+    "P604": "deleteButtonPressed", "P620": "deleteAll", "B5": "clearReadHistory",
+    "B44": "removeFromReadHistoryWithoutSaving", "T24": "showError", "W149": "init",
+    "W284": "deleteAllPageViewsCategoriesAndTopics", "Y91": "init", "Y933": "deletePersonalizedData",
     "S11": "record", "S28": "open", "S32": "open", "S37": "fixed", "S42": "dynamic",
     "S59": "present", "S64": "overridden", "S69": "branch", "S78": "loop",
     "S85": "accepted", "S86": "rejected", "S87": "visit", "S88": "finished",
@@ -124,7 +132,7 @@ SYMBOLS = {
 def expected_node(key, events):
     if key in SYMBOLS:
         return "method", SYMBOLS[key]
-    if key in {"S102", "S104", "V129", "R30", "F44", "P149", "A231", "A234", "C742"}:
+    if key in {"P118", "P612", "P628", "B11", "S102", "S104", "V129", "R30", "F44", "P149", "A231", "A234", "C742"}:
         return "closure", "{}"
     if key in {"S79/header", "S79/body"}:
         return ("loop_header", "for") if key.endswith("header") else ("loop_body", "for body")
@@ -140,6 +148,7 @@ class Edge:
     certainty: str
     boundary: str
     evidence: str = ""
+    reference: str = ""
 
     def describe(self):
         return f"{self.source} → {self.target} · {self.kind} · {self.certainty} · {self.boundary}"
@@ -183,7 +192,8 @@ def read_graph(path, root):
         dest = nodes[target["node"]] if "node" in target else "? " + target["reason"]
         proof = ", ".join(e["kind"] + "@" + site(e["location"]) for e in row["evidence"])
         edges.append(Edge(site(row["location"]), nodes[row["source"]], dest, row["kind"],
-                          row["certainty"], "external" if row["external_implementation"] else "internal", proof))
+                          row["certainty"], "external" if row["external_implementation"] else "internal",
+                          proof, target.get("reference", "")))
     return labels, edges
 
 
@@ -212,8 +222,16 @@ def compare(table, edges):
             found = next((e for e in remaining if (e.source, e.target, e.kind) ==
                           (want.source, want.target, want.kind)), None)
             if found is None:
-                unresolved = next((e for e in remaining if e.source == want.source
-                                   and e.certainty == "unresolved"), None)
+                candidates = [e for e in remaining if e.source == want.source
+                              and e.certainty == "unresolved"]
+                if len(group) > 1:
+                    candidates = [e for e in candidates if e.kind == want.kind]
+                if len(candidates) > 1:
+                    # Nested calls can share a line with a registration.
+                    name = want.target.removesuffix(".init").split(".")[-1]
+                    candidates = [e for e in candidates if
+                                  e.reference.split("(")[0].split(".")[-1] == name]
+                unresolved = next(iter(candidates), None)
                 status = UNKNOWN if unresolved else MISSING
                 found = unresolved
             elif (want.certainty, found.certainty) == ("possible", "established"):
@@ -285,7 +303,7 @@ def report(run):
     if not wiki_log.startswith(SHA + " "):
         raise ValueError("Нет подтверждения SHA из check-wikipedia.py")
     lines = [f"<!--\n  report.md\n  Swift Graph\n\n  Created by Fayrushin Tagir on {date.today()}.\n-->",
-             "", "# Сверка Swift Graph", "", f"Wikipedia S1 `{SHA}`",
+             "", "# Сверка Swift Graph", "", f"Wikipedia S1 и S2 `{SHA}`",
              "", "Для каждого ID проверяются все размеченные переходы. Числа разделов относятся к рёбрам.",
              "", "Адреса обозначают файл и первую строку объявления или атрибута.",
              "Внешние узлы обозначены именем API или события.",
@@ -294,6 +312,7 @@ def report(run):
     for title, oracle, snapshot, root, reference in [
         ("ControlFlow", CONTROL, "events", "fixtures/ControlFlow", "fixtures/ControlFlow/README.md"),
         ("Wikipedia S1", WIKI, "wikipedia", "DerivedData/wikipedia-source", "docs/reference/search-open-article.md"),
+        ("Wikipedia S2", S2, "wikipedia", "DerivedData/wikipedia-source", HOLDOUT),
     ]:
         ids = set(re.findall(r"^\| ([A-Z]\d*\.?\d+) \|", Path(reference).read_text(), re.M))
         if ids != {r.split()[0] for r in oracle.strip().splitlines()}:

@@ -37,6 +37,11 @@ def main():
         files.add(unquote(path))
     if re.findall(r"^\| (E\d+) \|", scenario, re.M) != [f"E{i:02}" for i in range(1, 23)]:
         raise SystemExit("Изменился набор шагов S1")
+    holdout = Path("docs/reference/clear-history.md").read_text()
+    extra = re.findall(r"^- [A-Z] = (.+[.]swift)$", holdout, re.M)
+    if sha not in holdout or len(extra) != 6:
+        raise SystemExit("Проверьте версию и файлы S2")
+    files.update(extra)
     for path in files:
         blob = subprocess.check_output(["git", "-C", checkout, "show", f"{sha}:{path}"])
         if blob != (source / path).read_bytes() or blob != (checkout / path).read_bytes():
