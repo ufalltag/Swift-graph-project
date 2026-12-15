@@ -9,6 +9,8 @@ pub mod conversation;
 mod policy;
 pub(super) use policy::MODEL;
 #[cfg(test)]
+mod comparison;
+#[cfg(test)]
 mod tests;
 
 use super::{Client, Error, Login, Server};
