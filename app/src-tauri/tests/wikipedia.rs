@@ -106,8 +106,13 @@ fn pinned_search_route() {
         ("ArticleViewController", 903),
         ("ArticleViewController", 917),
     ];
-    let mut store = Store::open(Path::new(":memory:")).unwrap();
-    let snapshot = store.save(&root, &graph).unwrap();
+    // Keep the exact snapshot verified below for the macOS walkthrough.
+    let database = std::env::var_os("SWIFT_GRAPH_VALIDATION_DIR")
+        .map(|dir| Path::new(&dir).join("wikipedia.sqlite"))
+        .unwrap_or_else(|| ":memory:".into());
+    let mut store = Store::open(&database).unwrap();
+    let snapshot = store.save(&root.canonicalize().unwrap(), &graph).unwrap();
+    println!("Snapshot {snapshot} in {}", database.display());
     let mut marked = vec![Vec::new(); sites.len()];
     let mut registrations = Vec::new();
     for row in graph.records() {
@@ -210,6 +215,9 @@ fn pinned_search_route() {
     let other = &contexts[&("Wikipedia/Code/InsertLinkViewController.swift", 47)];
     assert!(other.nodes.contains(&editor) && !other.nodes.contains(&callback));
     assert!(!search.nodes.contains(&editor));
+    // The project tree opens an unfiltered scenario, including the editor callback.
+    let canvas = traversal.from_node(entry).unwrap();
+    assert!(canvas.nodes.contains(&editor));
     let path = search.main_path();
     for (i, from, to, binding) in [
         (4, entry, callback, 130),
@@ -226,6 +234,7 @@ fn pinned_search_route() {
         assert_eq!(step.preferred.len(), 1);
         assert!(step.alternatives.is_empty());
         let edge = step.preferred[0].edge;
+        assert!(canvas.edges.iter().any(|e| std::ptr::eq(*e, edge)));
         assert!(marked[i].iter().any(|e| std::ptr::eq(*e, edge)));
         let Record::Execution {
             target: Target::Resolved { node },
@@ -299,6 +308,7 @@ fn pinned_search_route() {
             } if node == to && location == step.location)
             })
             .unwrap();
+        println!("Canvas E0{} edge {}", i + 1, stored.id);
         let (actual, code) = store.call_line(snapshot, stored.id).unwrap();
         assert_eq!(actual, at);
         println!(
