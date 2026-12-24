@@ -12,7 +12,12 @@ use crate::{
 };
 use std::{fs, io::BufReader};
 
-async fn broad(client: &Client, prompt: &str, cwd: &Path) -> (String, String) {
+async fn isolated(
+    client: &Client,
+    prompt: &str,
+    cwd: &Path,
+    discovery: Option<(&Path, &Path, i64, bool)>,
+) -> (String, String) {
     let mut params = policy::parameters(client, cwd, "swift_graph_broad", json!({"enabled":false}))
         .await
         .unwrap();
@@ -20,6 +25,24 @@ async fn broad(client: &Client, prompt: &str, cwd: &Path) -> (String, String) {
         .as_object_mut()
         .unwrap()
         .remove("swift_graph_broad");
+    if let Some((exe, db, id, graph)) = discovery {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../scripts/discovery-source.py")
+            .canonicalize()
+            .unwrap();
+        let servers = &mut params["config"]["mcp_servers"];
+        servers["swift_source"] = json!({"command":"/usr/bin/python3","args":["-I",path],
+            "required":true,"default_tools_approval_mode":"approve",
+            "enabled_tools":["grep_swift","read_swift"]});
+        if graph {
+            servers["swift_graph"] = registration(exe, db, id).unwrap();
+        }
+        let catalog = cwd.join("catalog.json");
+        let mut model: Value = serde_json::from_slice(&fs::read(&catalog).unwrap()).unwrap();
+        model["models"][0]["base_instructions"] =
+            json!("Inspect the selected Wikipedia iOS revision using the available tools.");
+        fs::write(catalog, model.to_string()).unwrap();
+    }
     let reply = client
         .request("thread/start", params.clone(), LIMIT)
         .await
@@ -31,9 +54,33 @@ async fn broad(client: &Client, prompt: &str, cwd: &Path) -> (String, String) {
         .await
         .unwrap();
     assert!(inventory["nextCursor"].is_null());
-    for server in inventory["data"].as_array().unwrap() {
-        assert_eq!(server["runtimeStatus"], "disabled");
-        assert_eq!(server["tools"], json!({}));
+    let mut remaining = inventory.clone();
+    if let Some((_, _, _, graph)) = discovery {
+        let servers = remaining["data"].as_array_mut().unwrap();
+        let index = servers
+            .iter()
+            .position(|v| v["name"] == "swift_source")
+            .unwrap();
+        let source = servers.remove(index);
+        assert_eq!(source["runtimeStatus"], "connected");
+        assert_eq!(source["serverInfo"]["name"], "swift-source");
+        assert_eq!(source["resources"], json!([]));
+        assert_eq!(source["resourceTemplates"], json!([]));
+        let tools = source["tools"].as_object().unwrap();
+        assert!(
+            tools.len() == 2
+                && tools.contains_key("grep_swift")
+                && tools.contains_key("read_swift")
+        );
+        if graph {
+            policy::inventory(&remaining, "swift_graph").unwrap();
+        }
+    }
+    if !matches!(discovery, Some((_, _, _, true))) {
+        for server in remaining["data"].as_array().unwrap() {
+            assert_eq!(server["runtimeStatus"], "disabled");
+            assert_eq!(server["tools"], json!({}));
+        }
     }
     let turn = client
         .request(
@@ -87,7 +134,13 @@ async fn wikipedia_comparison() {
     let case = std::env::var("SG_CASE").unwrap();
     assert!(matches!(case.as_str(), "S1" | "S2"));
     let mode = std::env::var("SG_MODE").unwrap();
-    let question = include_str!("../../../../../docs/reference/comparison.md")
+    let discovery = matches!(mode.as_str(), "repo" | "assisted");
+    let protocol = if discovery {
+        include_str!("../../../../../docs/reference/discovery.md")
+    } else {
+        include_str!("../../../../../docs/reference/comparison.md")
+    };
+    let question = protocol
         .lines()
         .find_map(|s| s.strip_prefix(&format!("{case} | ")))
         .unwrap();
@@ -102,6 +155,7 @@ async fn wikipedia_comparison() {
     let exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/swift-graph-mcp");
     let description = run.join(format!("{case}-description.txt"));
     match mode.as_str(){
+        "repo" | "assisted" => prompt.push_str("Самостоятельно найди код в Wikipedia iOS. Если доступен Swift Graph, начни с его поиска и изучи связи, проверяй пробелы по исходникам. Иначе используй поиск и чтение Swift. До 12 обращений к инструментам."),
         "description"=>{
             let start=if case=="S1"{"openArticle в SearchResultsViewController"}else{"deleteAll в SearchViewController"};
             prompt=format!("Кратко опиши сценарий {start} через граф Swift Graph, до 100 слов по-русски, до 6 обращений к инструментам. Не выдумывай переходы.");
@@ -115,8 +169,14 @@ async fn wikipedia_comparison() {
     assert_eq!(login::account(&client).await.unwrap(), Account::ChatGpt);
     let mut events = client.subscribe().unwrap();
     let mut session = GraphSession::default();
-    let (thread, turn) = if mode == "broad" {
-        broad(&client, &prompt, cwd.path()).await
+    let (thread, turn) = if mode == "broad" || discovery {
+        isolated(
+            &client,
+            &prompt,
+            cwd.path(),
+            discovery.then_some((&exe, &db, id, mode == "assisted")),
+        )
+        .await
     } else {
         let thread = session
             .select(&client, &exe, &db, id)
@@ -149,7 +209,10 @@ async fn wikipedia_comparison() {
                         "mcpToolCall" => {
                             assert_ne!(mode, "broad");
                             calls += 1;
-                            println!("{} {}", item["tool"], item["status"]);
+                            println!(
+                                "{} {} {} {}",
+                                item["server"], item["tool"], item["status"], item["arguments"]
+                            );
                         }
                         "reasoning" | "userMessage" => {}
                         other => panic!("unexpected {other}"),
