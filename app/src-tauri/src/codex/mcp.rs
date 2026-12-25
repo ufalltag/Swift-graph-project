@@ -226,12 +226,13 @@ impl GraphSession {
 pub struct Selection {
     database: Option<PathBuf>,
     snapshot: Option<i64>,
+    preview: Option<i64>,
     session: GraphSession,
 }
 
 impl Selection {
     pub(crate) fn selected_database(&self, snapshot: Option<i64>) -> Option<PathBuf> {
-        if snapshot.is_some() && self.snapshot == snapshot {
+        if snapshot.is_some() && self.snapshot.or(self.preview) == snapshot {
             self.database.clone()
         } else {
             None
@@ -255,6 +256,8 @@ pub async fn open_snapshots(
     };
     let mut state = selection.lock().await;
     state.database = None;
+    state.snapshot = None;
+    state.preview = None;
     state.session.close().await.map_err(|_| UNAVAILABLE)?;
     let path = file.path().to_owned();
     let (path, snapshots) = tokio::task::spawn_blocking(move || {
@@ -279,7 +282,7 @@ pub async fn select_snapshot(
     server: State<'_, Server>,
     login: State<'_, Login>,
     selection: State<'_, Mutex<Selection>>,
-) -> Result<(), &'static str> {
+) -> Result<Option<&'static str>, &'static str> {
     login.check_project(&server).await?;
     let client = server.connect().await.map_err(|_| UNAVAILABLE)?;
     let executable = std::env::current_exe()
@@ -291,19 +294,42 @@ pub async fn select_snapshot(
     }
     let database = state.database.clone().ok_or(INVALID)?;
     state.snapshot = None;
-    state
+    state.preview = None;
+    let result = state
         .session
         .select(&client, &executable, &database, snapshot)
         .await
-        .map_err(|error| error.message())?;
-    state.snapshot = Some(snapshot);
-    Ok(())
+        .map(|_| ());
+    state.finish_selection(snapshot, local == Some(true), result)
+}
+
+impl Selection {
+    fn finish_selection(
+        &mut self,
+        snapshot: i64,
+        local: bool,
+        result: Result<(), GraphError>,
+    ) -> Result<Option<&'static str>, &'static str> {
+        match result {
+            Ok(()) => {
+                self.snapshot = Some(snapshot);
+                Ok(None)
+            }
+            Err(error @ (GraphError::Isolation | GraphError::Inventory)) if !local => {
+                self.preview = Some(snapshot);
+                Ok(Some(error.message()))
+            }
+            Err(error) => Err(error.message()),
+        }
+    }
 }
 
 #[tauri::command]
 pub async fn close_snapshot(selection: State<'_, Mutex<Selection>>) -> Result<(), &'static str> {
     let mut state = selection.lock().await;
     state.database = None;
+    state.snapshot = None;
+    state.preview = None;
     state.session.close().await.map_err(|_| UNAVAILABLE)
 }
 

@@ -339,3 +339,27 @@ async fn graph_only_turn() {
     println!("MCP {journal:?} before={hash} after={after}");
     assert_eq!(hash, after);
 }
+
+#[test]
+fn isolation_failure_only_allows_navigation_of_selected_external_snapshot() {
+    for error in [GraphError::Isolation, GraphError::Inventory] {
+        let path = PathBuf::from("wikipedia.sqlite");
+        let mut state = Selection {
+            database: Some(path.clone()),
+            ..Selection::default()
+        };
+        assert!(state
+            .finish_selection(1, false, Err(error))
+            .unwrap()
+            .is_some());
+        assert_eq!(state.selected_database(Some(1)), Some(path));
+        assert_eq!(state.selected_database(Some(2)), None);
+        assert!(state.snapshot.is_none());
+        assert!(state.session.0.is_none());
+    }
+    let mut local = Selection::default();
+    assert!(local
+        .finish_selection(1, true, Err(GraphError::Isolation))
+        .is_err());
+    assert!(local.preview.is_none());
+}

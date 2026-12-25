@@ -127,6 +127,7 @@ function App() {
   const [error, setError] = useState("");
   const [folder, setFolder] = useState("");
   const [snapshots, setSnapshots] = useState<[number, string][]>([]);
+  const [previewWarning, setPreviewWarning] = useState("");
   const [snapshot, setSnapshot] = useState<number | null>(null);
   const keyField = useRef<HTMLInputElement>(null);
   const snapshotField = useRef<HTMLSelectElement>(null);
@@ -179,6 +180,7 @@ function App() {
     setReport("");
     if (api) return;
     setSnapshot(null);
+    setPreviewWarning("");
     setSnapshots([]);
     await invoke("close_snapshot");
   }
@@ -197,7 +199,9 @@ function App() {
       }
       setReport("");
       setSnapshot(null);
-      await invoke("select_snapshot", { snapshot: id });
+      setPreviewWarning("");
+      const warning = await invoke<string | null>("select_snapshot", { snapshot: id });
+      setPreviewWarning(warning ?? "");
       setSnapshot(id);
     } catch (reason) {
       await closeSnapshot().catch(() => {});
@@ -369,13 +373,15 @@ function App() {
                 </option>)}
               </select>
             </div>}
-            {snapshot !== null && <button className={summary ? "secondary" : ""} disabled={busy} onClick={() => {
+            {snapshot !== null && !previewWarning && <button className={summary ? "secondary" : ""} disabled={busy} onClick={() => {
               if (summary) { setProject({ snapshot, root: folder }); return; }
               const selected = snapshots.find(([id]) => id === snapshot);
               if (selected) setProject({ snapshot, root: selected[1] });
             }}>Открыть чат с Codex</button>}
-            {snapshot !== null && <button className="secondary" disabled={busy} onClick={describe}>Создать описания</button>}
-            {!folder && <p id="snapshot-help" role="status">{snapshot !== null
+            {snapshot !== null && !previewWarning && <button className="secondary" disabled={busy} onClick={describe}>Создать описания</button>}
+            {!folder && <p id="snapshot-help" role="status">{previewWarning
+              ? `${previewWarning} Сценарии можно искать и открывать без чата.`
+              : snapshot !== null
               ? "Codex обнаружил все 5 инструментов Swift Graph."
               : snapshots.length ? "Проверяем инструменты Swift Graph…"
               : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>}
