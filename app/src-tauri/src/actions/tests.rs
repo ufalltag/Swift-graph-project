@@ -91,7 +91,10 @@ fn sample() -> (Fragment, Value) {
         db: "unused".into(),
         snapshot: 1,
         entry: NodeId("n1".into()),
-        facts: vec![json!({"edge":7}), json!({"edge":11})],
+        facts: vec![
+            json!({"edge":7,"source":"n1","target":"n2"}),
+            json!({"edge":11,"source":"n2","certainty":"unresolved"}),
+        ],
     };
     let answer = json!({"start":"a","boundary":"Неизвестно, что произойдёт дальше.",
         "steps":[{"id":"a","title":"Вы выбираете строку","nodes":["n1","n2"],"operations":[7]}],
@@ -117,6 +120,18 @@ fn same_output_decodes_from_codex_text_and_api_envelope() {
 }
 
 #[test]
+fn rejects_orphan_choice_and_invented_continuation() {
+    let (case, mut answer) = sample();
+    answer["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"b","title":"Продолжить","nodes":["n2"],"operations":[]}));
+    assert!(case.parse(&answer.to_string()).is_err());
+    answer["transitions"][0]["to"] = json!("b");
+    assert!(case.parse(&answer.to_string()).is_err());
+}
+
+#[test]
 fn incomplete_repeated_or_unlisted_edges_do_not_form_a_draft() {
     let (case, mut answer) = sample();
     for edges in [json!([]), json!([7, 11]), json!([7, 42])] {
@@ -133,7 +148,14 @@ fn incomplete_repeated_or_unlisted_edges_do_not_form_a_draft() {
 async fn actions_local_inputs() {
     let dir = tempfile::tempdir().unwrap();
     let cases = examples(dir.path()).await;
+    let rejected: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/rejected-action-drafts.json"
+    ))
+    .unwrap();
     for case in &cases {
+        let first = &rejected[&case.entry.0];
+        let _: Draft = serde_json::from_value(first.clone()).unwrap();
+        assert!(case.parse(&first.to_string()).is_err());
         let answer = reference(&case.entry.0).to_string();
         let envelope = json!({"choices":[{"finish_reason":"stop","message":{"content":answer}}]});
         compare(case, &case.parse_completion(&envelope).unwrap());
@@ -153,7 +175,20 @@ async fn actions_local_inputs() {
     }
     let cf = &cases[0];
     let wiki = &cases[1];
+    let cf_input: Value = serde_json::from_str(&cf.input()).unwrap();
+    let wiki_input: Value = serde_json::from_str(&wiki.input()).unwrap();
+    assert_eq!(
+        cf_input["foldCandidates"],
+        json!([55, 185, 199, 200, 216, 217, 219])
+    );
+    assert_eq!(
+        wiki_input["foldCandidates"],
+        json!([2619, 3212, 3213, 3550])
+    );
+    assert_eq!(wiki_input["unknown"], json!([2620, 3549]));
     let fact = |i: i64| cf.facts.iter().find(|f| f["edge"] == i).unwrap();
+    assert_eq!(fact(186)["oneBasedIndex"], 1);
+    assert_eq!(fact(190)["oneBasedIndex"], 4);
     assert_eq!(fact(211)["proof"][0]["kind"], "if_true");
     assert_eq!(fact(212)["proof"][0]["kind"], "if_false");
     for id in [205, 206] {
