@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "snapshot": "jsonl:sha256:0ec6a0d32708ac9e1e6f9ba802a8609ed445cde903313f26da6f735532a576a3",
+  "entry": "n53",
+  "start": "select",
+  "coverage": "fragment",
+  "steps": [
+    {"id":"select", "title":"Вы выбираете строку, и приложение запрашивает очистку журнала", "nodes":["n53","n30","n66"], "operations":[55,185]},
+    {"id":"branch", "title":"Приложение проверяет положение переключателя", "nodes":["n98"], "operations":[]},
+    {"id":"yes", "title":"Приложение просит записать «принято»", "nodes":["n107","n64"], "operations":[216]},
+    {"id":"no", "title":"Приложение просит записать «отклонено»", "nodes":["n109","n64"], "operations":[217]},
+    {"id":"end", "title":"Приложение просит отметить завершение", "nodes":["n113","n64"], "operations":[219]},
+    {"id":"mode", "title":"Приложение выбирает режим по положению переключателя", "nodes":["n84"], "operations":[]},
+    {"id":"remote", "title":"Приложение может попросить записать «удалённый режим»", "nodes":["n78","n64"], "operations":[200]},
+    {"id":"local", "title":"Приложение может попросить записать «локальный режим»", "nodes":["n74","n64"], "operations":[199]}
+  ],
+  "choices": [
+    {"at":"branch", "input":190, "alternatives":[211,212], "continuation":213},
+    {"at":"mode", "input":186, "alternatives":[205,206], "continuation":null}
+  ],
+  "transitions": [
+    {"from":"select", "to":"branch", "edge":190, "certainty":"established", "condition":{"text":"Выбрана четвёртая строка", "evidence":[1]}},
+    {"from":"select", "to":"mode", "edge":186, "certainty":"established", "condition":{"text":"Выбрана первая строка", "evidence":[1]}},
+    {"from":"branch", "to":"yes", "edge":211, "certainty":"established", "condition":{"text":"Переключатель включён", "evidence":[1]}},
+    {"from":"branch", "to":"no", "edge":212, "certainty":"established", "condition":{"text":"Переключатель выключен", "evidence":[1]}},
+    {"from":"branch", "to":"end", "edge":213, "certainty":"established", "condition":null},
+    {"from":"mode", "to":"remote", "edge":205, "certainty":"possible", "condition":{"text":"Переключатель включён", "evidence":[2]}},
+    {"from":"mode", "to":"local", "edge":206, "certainty":"possible", "condition":{"text":"Переключатель выключен", "evidence":[2]}}
+  ]
+}
