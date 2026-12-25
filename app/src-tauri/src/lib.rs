@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
+pub mod actions;
 pub mod agent;
 pub mod analysis;
 pub mod chat;

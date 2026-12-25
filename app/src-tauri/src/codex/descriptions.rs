@@ -145,6 +145,38 @@ pub async fn describe_snapshot(
     Ok(report)
 }
 
+impl crate::actions::Fragment {
+    pub async fn codex(
+        &self,
+        client: &Client,
+        exe: &Path,
+        mut usage: impl FnMut(Value),
+    ) -> Result<crate::actions::Draft, Error> {
+        if !matches!(
+            login::account(client).await.map_err(Error::Connection)?,
+            State::ChatGpt
+        ) {
+            return Err(Error::Connection(limits::AUTH));
+        }
+        let mut session = GraphSession::default();
+        let thread = session
+            .select(client, exe, &self.db, self.snapshot)
+            .await
+            .map_err(|e| Error::Connection(e.message()))?
+            .to_owned();
+        let result = tokio::time::timeout(
+            Duration::from_secs(120),
+            generate(client, &session, &thread, &self.prompt(), &mut usage),
+        )
+        .await;
+        session
+            .close()
+            .await
+            .map_err(|e| Error::Connection(e.message()))?;
+        self.parse(&result.map_err(|_| Error::Interrupted)??)
+    }
+}
+
 #[cfg(test)]
 pub(super) mod retry;
 
