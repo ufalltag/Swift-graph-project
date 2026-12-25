@@ -10,7 +10,7 @@ pub use canvas::*;
 
 use crate::{
     codex::mcp::Selection,
-    graph::{Graph, NodeId, NodeKind, Record},
+    graph::{Graph, NodeId, NodeKind, Record, Target, TransitionKind},
     scenario::Traversal,
     store::{Store, StoreError},
 };
@@ -38,6 +38,51 @@ struct Index {
     items: Vec<Item>,
 }
 
+fn event_title(event: &str) -> &str {
+    match event {
+        "UIViewController.viewDidAppear" => "Появление экрана",
+        "UIControl.touchUpInside" => "Нажатие кнопки",
+        "UIGestureRecognizer.action" => "Жест на экране",
+        "UITableViewDelegate.didSelectRowAt" => "Выбор строки",
+        name if name.starts_with("NotificationCenter.") => "Получение уведомления",
+        _ => event,
+    }
+}
+
+// S1 has no event for the initial tap. Require the three consecutive edges
+// from the reviewed route before offering a shortcut to its actual entry.
+fn article_entry(graph: &Graph) -> Option<&NodeId> {
+    let symbol = |usr: &str| {
+        graph.records().iter().find_map(|r| match &r.payload {
+            Record::Node {
+                id,
+                identity,
+                kind: NodeKind::Method,
+                ..
+            } if identity == usr => Some(id),
+            _ => None,
+        })
+    };
+    let entry = symbol("s:9Wikipedia27SearchResultsViewControllerC11openArticle3for11needsNewTaby13WMFComponents09WMFSearchcD5ModelC0B6ResultV_SbtF")?;
+    let link = symbol("s:9Wikipedia15LinkCoordinatorC5startSbyF")?;
+    let article = symbol("s:9Wikipedia18ArticleCoordinatorC5startSbyF")?;
+    let calls = |from: &NodeId, to: &NodeId| {
+        graph.records().iter().any(|r| {
+            matches!(
+                &r.payload, Record::Execution { source, target: Target::Resolved { node },
+                    kind: TransitionKind::Call, .. } if source == from && node == to
+            )
+        })
+    };
+    let connected = graph.records().iter().any(|r| {
+        matches!(
+            &r.payload, Record::Execution { source, target: Target::Resolved { node },
+                kind: TransitionKind::InvokeCallback, .. } if source == entry && calls(node, link)
+        )
+    });
+    (connected && calls(link, article)).then_some(entry)
+}
+
 impl Index {
     fn new(store: Store, snapshot: i64) -> Result<Self, StoreError> {
         let (graph, ids) = store.graph_with_ids(snapshot)?;
@@ -52,17 +97,40 @@ impl Index {
                 nodes.insert(id, (i, name, module));
             }
         }
-        let items = Traversal::new(&graph)
+        let traversal = Traversal::new(&graph);
+        let shortcut_id = article_entry(&graph);
+        let article = shortcut_id.and_then(|id| traversal.from_node(id));
+        let items = traversal
             .events()
+            .chain(article)
             .map(|scenario| {
+                let shortcut = Some(scenario.entry) == shortcut_id;
                 let event = nodes[scenario.entry].1;
-                let (title, summary) = descriptions
-                    .remove(scenario.entry)
-                    .map(|d| (d.title, d.summary))
-                    .unwrap_or_else(|| (event.clone(), "Описание ещё не создано.".into()));
+                let (title, summary) = if shortcut {
+                    (
+                        "Открытие статьи".into(),
+                        concat!(
+                            "Вы выбираете статью из результатов поиска. ",
+                            "Приложение может начать открывать её. ",
+                            "Появление статьи на экране не подтверждено."
+                        )
+                        .into(),
+                    )
+                } else {
+                    descriptions
+                        .remove(scenario.entry)
+                        .map(|d| (d.title, d.summary))
+                        .unwrap_or_else(|| {
+                            (event_title(event).into(), "Описание ещё не создано.".into())
+                        })
+                };
                 Item {
                     id: scenario.entry.clone(),
-                    event: event.clone(),
+                    event: if shortcut {
+                        "Выбор результата поиска".into()
+                    } else {
+                        event.clone()
+                    },
                     title,
                     summary,
                     modules: scenario
@@ -96,9 +164,16 @@ impl Index {
             .collect::<Result<Vec<_>, _>>()?;
         let mut ranked = Vec::new();
         for item in &self.items {
-            let contains = |hits: &HashSet<usize>| item.nodes.iter().any(|id| hits.contains(id));
-            let score = matches.iter().filter(|hits| contains(hits)).count();
-            let literal = contains(&exact);
+            let label = format!("{}\n{}", item.title, item.summary).to_lowercase();
+            let contains = |term: &str, hits: &HashSet<usize>| {
+                label.contains(term) || item.nodes.iter().any(|id| hits.contains(id))
+            };
+            let score = terms
+                .iter()
+                .zip(&matches)
+                .filter(|(word, hits)| contains(word, hits))
+                .count();
+            let literal = contains(&query, &exact);
             if literal || score > 0 && score * 2 >= matches.len() {
                 ranked.push(((literal, score), item));
             }
@@ -167,7 +242,8 @@ fn terms(query: &str) -> BTreeSet<&str> {
             }
             for ending in [
                 "иями", "ами", "ями", "ого", "ему", "ом", "ем", "ет", "ют", "ой", "ая", "ую", "ый",
-                "ие", "ия", "ии", "ию", "ов", "ах", "ях", "а", "я", "у", "е", "и", "ы", "о",
+                "ие", "ия", "ии", "ию", "ов", "ах", "ях", "ть", "ю", "а", "я", "у", "е", "и", "ы",
+                "о",
             ] {
                 if let Some(stem) = word.strip_suffix(ending).filter(|s| s.chars().count() >= 4) {
                     return stem;
@@ -362,5 +438,32 @@ mod tests {
         assert!(index.canvas(&NodeId("missing".into())).is_none());
         assert_eq!(index.search("  ").unwrap().len(), 2);
         assert!(index.search("absent").unwrap().is_empty());
+    }
+
+    #[test]
+    #[ignore = "requires the demo snapshot from task 9.3"]
+    fn wikipedia_article_by_question_and_method() {
+        let db = std::path::Path::new("../../DerivedData/demo-wikipedia/wikipedia.sqlite");
+        let index = Index::new(Store::open_read_only(db).unwrap(), 1).unwrap();
+        for query in [
+            "Как открыть статью из поиска?",
+            "openArticle(for:needsNewTab:)",
+        ] {
+            let hits = index.search(query).unwrap();
+            assert_eq!(hits[0].title, "Открытие статьи");
+            assert!(hits[0].summary.contains("не подтверждено"));
+            assert!(index.canvas(&hits[0].id).is_some());
+        }
+    }
+
+    #[test]
+    fn question_matches_inflected_title() {
+        assert_eq!(
+            fixture()
+                .search("Как открыть статью из поиска?")
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }
