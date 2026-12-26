@@ -11,6 +11,7 @@ import { Chat, type Project } from "./Chat";
 import type { Viewport } from "@xyflow/react";
 import { Graph, type Camera, type Link, type Names } from "./Graph";
 import { Inspector, Callers } from "./Inspector";
+import { Logic, type Explanation } from "./Logic";
 import "./workspace.css";
 
 export type Entry = { id: string; title: string; summary: string };
@@ -33,19 +34,15 @@ function NodeChat({ rid, project, codex, subject, close }: {
   </dialog>;
 }
 
-type Explanation = { draft: { steps: { id: string; title: string; nodes: string[] }[] } };
-
-function Actions({ rid, entry, codex, focus, count }: {
-  rid: number; entry: string; codex: boolean; focus: (node: string) => void; count: number;
-}) {
+function useExplanation(rid: number, entry: string, codex: boolean) {
+  const [code, setCode] = useState(false);
   const [value, setValue] = useState<Explanation | null>();
-  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   useEffect(() => {
     let active = true;
     invoke<Explanation | null>("saved_actions", { rid, entry }).then(
-      result => { if (active) setValue(result); },
+      result => { if (active) setValue(result ?? null); },
       reason => { if (active) { setError(String(reason)); setValue(null); } });
     return () => { active = false; };
   }, [rid, entry]);
@@ -53,37 +50,53 @@ function Actions({ rid, entry, codex, focus, count }: {
   async function generate() {
     setPending(true);
     setError("");
-    try { setValue(await invoke<Explanation>("generate_actions", { rid, entry, codex })); }
+    try {
+      setValue(await invoke<Explanation>("generate_actions", { rid, entry, codex }));
+      setCode(false);
+    }
     catch (reason) { setError(String(reason)); }
     finally { setPending(false); }
   }
 
-  if (value === undefined || !count) return null;
+  return { value, code, setCode, pending, generate, error };
+}
+
+function Actions({ state, codex, focus, count }: {
+  state: ReturnType<typeof useExplanation>; codex: boolean; focus: (id: string) => void; count: number;
+}) {
+  const { value, pending, generate, error } = state;
+  const [query, setQuery] = useState("");
+  if (value === undefined || (!value && !count)) return null;
   const matches = value?.draft.steps.filter(step => step.title.toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="action-search" aria-label="Действия сценария" onKeyDown={e => e.stopPropagation()}>
     {value ? <>
       <input type="search" aria-label="Найти действие" placeholder="Найти действие" value={query}
         onChange={e => setQuery(e.target.value)}
-        onKeyDown={e => { if (e.key === "Enter" && matches?.length) focus(matches[0].nodes[0]); }} />
+        onKeyDown={e => { if (e.key === "Enter" && matches?.length) focus(matches[0].id); }} />
       <span role="status">{matches?.length ? "Найдено · " + matches.length : "Нет совпадений"}</span>
       {query.trim() && <div className="action-hits">{matches?.map(step =>
-        <button key={step.id} onClick={() => focus(step.nodes[0])}>{step.title}</button>)}</div>}
+        <button key={step.id} onClick={() => focus(step.id)}>{step.title}</button>)}</div>}
     </> : <>
       <button className="secondary" disabled={pending} onClick={generate}>
         {pending ? "Создаём объяснение…" : "Создать объяснение"}
       </button>
       <span>{codex ? "Codex" : "OpenAI API"} получит фрагменты кода. Результат сохранится в этой базе.</span>
     </>}
-    {count > 32 && <span>Для генерации берём первые 32 перехода.</span>}
+    {!value && count > 32 && <span>Для генерации берём первые 32 перехода.</span>}
     {error && <span role="alert">{error}</span>}
   </section>;
 }
 
 export function Workspace({ rid, names, entry, codex, project, back }: Props) {
+  const state = useExplanation(rid, entry.id, codex);
+  const logic = state.value && !state.code;
+  const [selected, setSelected] = useState<string>();
+  const canvas = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<View[]>([]);
   const [view, setView] = useState<View>({ root: entry.id, expanded: false });
   const { root, expanded, selection } = view;
   const [graph, setGraph] = useState<{ root: string; edges: Link[] }>();
+  const [count, setCount] = useState(0);
   const [error, setError] = useState("");
   const [chat, setChat] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,10 +108,14 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
     let current = true;
     setError("");
     invoke<{ edges: Link[] }>("scenario_steps", { rid, entry: root }).then(
-      result => { if (current) setGraph({ root, edges: result.edges }); },
+      result => {
+        if (!current) return;
+        setGraph({ root, edges: result.edges });
+        if (root === entry.id) setCount(result.edges.length);
+      },
       e => { if (current) setError(String(e)); });
     return () => { current = false; };
-  }, [root, rid]);
+  }, [root, rid, entry.id]);
   useEffect(() => {
     // Removing the focused inspector row or branch must not strand shortcuts on the document.
     if (document.activeElement === document.body) title.current?.focus({ preventScroll: true });
@@ -161,10 +178,24 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
 
   const edge = selection ? ("edge" in selection ? selection.edge : undefined) : links[0];
   const node = selection && "node" in selection ? selection.node : undefined;
+  function findStep(id: string) {
+    const step = state.value?.draft.steps.find(item => item.id === id);
+    if (!step) return;
+    if (!logic) return focus(step.nodes[0]);
+    setSelected(id);
+    const target = canvas.current?.querySelector<HTMLButtonElement>(`[data-step="${CSS.escape(id)}"]`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center", inline: "center" });
+  }
   const actions = { rid, names, focus, inspect };
-  return <div className="workspace" onKeyDown={e => {
+  const showCode = state.value !== undefined && !logic;
+  return <div className={showCode ? "workspace" : "workspace wide"} onKeyDown={e => {
     if (chat || busy) return;
     if (e.key === "Escape") return back();
+    if (!showCode) {
+      if (e.metaKey && e.code === "BracketLeft") { e.preventDefault(); back(); }
+      return;
+    }
     if (e.metaKey && e.code === "BracketLeft") { e.preventDefault(); return undo(); }
     const flow = camera.current;
     if (e.metaKey || e.ctrlKey || e.altKey || !flow || graph?.root !== root) return;
@@ -194,16 +225,22 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
     }
     e.preventDefault();
   }}>
-    <div className="canvas">
+    <div className="canvas" ref={canvas}>
       <div className="canvas-bar">
-        <button ref={title} onClick={undo} title="Назад (⌘[)">‹ Назад</button>
-        <strong title={entry.summary}>{entry.title}</strong>
+        <button ref={title} onClick={logic ? back : undo} title="Назад (⌘[)">‹ Назад</button>
+        <strong title={logic ? undefined : entry.summary}>{logic ? state.value?.draft.steps.find(step => step.id === entry.id)?.title : entry.title}</strong>
+        {state.value !== undefined && <div className="mode-switch" role="group" aria-label="Режим графа">
+          <button disabled={!state.value} title={state.value ? undefined : "Для логики нужно объяснение"} aria-pressed={!!logic} onClick={() => state.setCode(false)}>Логика</button>
+          <button aria-pressed={showCode} onClick={() => state.setCode(true)}>Код</button>
+        </div>}
         <button onClick={back} aria-label="Закрыть граф">×</button>
       </div>
-      {graph?.root === root && <Actions key={root} rid={rid} entry={root} codex={codex} focus={focus} count={graph.edges.length} />}
+      <Actions state={state} codex={codex} focus={findStep} count={count} />
+      {state.value === undefined && <p role="status">Открываем сценарий…</p>}
+      {logic && state.value && <Logic value={state.value} selected={selected} select={setSelected} />}
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">Подключаем чат…</p>}
-      {graph?.root === root && <>
+      {showCode && graph?.root === root && <>
         <Graph key={root} root={root} links={links} names={names} selected={edge?.id} node={node ?? (!edge ? root : undefined)}
           camera={camera} restore={view.restore} focus={focus} inspect={inspect} />
         <div className="canvas-bar footer">
@@ -219,7 +256,7 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
         </div>
       </>}
     </div>
-    {graph?.root === root && (edge
+    {showCode && graph?.root === root && (edge
       ? <Inspector key={edge.id} edge={edge} {...actions} />
       : <Callers key={node ?? root} {...actions} node={names.get(node ?? root)!} chat={() => {
           if (!busy) void openChat(node ?? root);
