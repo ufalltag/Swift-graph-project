@@ -102,6 +102,20 @@ impl Index {
         Some(json!({"edges":edges}))
     }
 
+    pub(crate) fn action_edges(&self, entry: &NodeId) -> Result<Vec<i64>, String> {
+        let canvas = self.canvas(entry).ok_or("Узел не найден.")?;
+        let edges = canvas["edges"].as_array().ok_or("Нет переходов.")?;
+        edges
+            .iter()
+            .take(32)
+            .map(|edge| {
+                edge["id"]
+                    .as_i64()
+                    .ok_or_else(|| "Нет номера перехода.".into())
+            })
+            .collect()
+    }
+
     fn inspect(&self, edge: i64) -> Result<Value, String> {
         let i = self
             .ids
@@ -164,6 +178,24 @@ pub async fn scenario_steps(
         index.canvas(&entry).ok_or("Узел не найден.".into())
     })
     .await
+}
+
+#[tauri::command]
+pub async fn saved_actions(
+    webview: Webview,
+    rid: ResourceId,
+    entry: NodeId,
+) -> Result<Option<crate::actions::Explanation>, String> {
+    let nav = webview
+        .resources_table()
+        .get::<Navigator>(rid)
+        .map_err(|e| e.to_string())?;
+    spawn_blocking(move || {
+        crate::actions::Explanation::restore(&nav.database, nav.snapshot, &entry)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

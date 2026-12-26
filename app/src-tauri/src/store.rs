@@ -54,6 +54,34 @@ impl Store {
         )?))
     }
 
+    pub(crate) fn explanation(&self, snapshot: i64, entry: &NodeId) -> Result<Option<Vec<u8>>> {
+        if !self.0.table_exists(None, "explanations")? {
+            return Ok(None);
+        }
+        Ok(self
+            .0
+            .query_row(
+                "SELECT body FROM explanations WHERE snapshot=? AND entry=?",
+                params![snapshot, entry.0],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub(crate) fn save_explanation(
+        &self,
+        snapshot: i64,
+        entry: &NodeId,
+        value: &crate::actions::Explanation,
+    ) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO explanations(snapshot,entry,body) VALUES (?,?,?)
+            ON CONFLICT(snapshot,entry) DO UPDATE SET body=excluded.body",
+            params![snapshot, entry.0, serde_json::to_vec(value)?],
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn save_description(
         &self,
         snapshot: i64,
@@ -186,6 +214,11 @@ impl Store {
              );
              CREATE INDEX IF NOT EXISTS outgoing ON records(snapshot,source);
              CREATE INDEX IF NOT EXISTS incoming ON records(snapshot,target);
+             CREATE TABLE IF NOT EXISTS explanations(
+               snapshot INTEGER NOT NULL, entry TEXT NOT NULL, body BLOB NOT NULL,
+               PRIMARY KEY(snapshot,entry),
+               FOREIGN KEY(snapshot,entry) REFERENCES records(snapshot,node)
+             );
              CREATE TABLE IF NOT EXISTS descriptions(
                snapshot INTEGER NOT NULL, entry TEXT NOT NULL, body TEXT NOT NULL,
                PRIMARY KEY(snapshot,entry),

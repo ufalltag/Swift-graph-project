@@ -682,3 +682,55 @@ fn rechecks_snapshot_operations_and_unresolved_endpoint() {
         v["draft"]["boundary"] = json!("Это произойдёт всегда.")
     });
 }
+
+#[tokio::test]
+#[ignore = "requires SG_RUN with pinned ControlFlow and Wikipedia facts"]
+async fn actions_sqlite_reopen() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = std::env::var_os("SG_ACTIONS_DEMO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| temp.path().to_owned());
+    assert!(!dir.join("events.sqlite").exists() && !dir.join("wikipedia.sqlite").exists());
+    let responses: Value =
+        serde_json::from_str(include_str!("../../../../reports/tasks/10.3-codex.json")).unwrap();
+    for case in examples(&dir).await {
+        let db = &case.db;
+        let entry = case.entry();
+        let other = {
+            let mut store = Store::open(db).unwrap();
+            let graph = store.graph(case.snapshot).unwrap();
+            let root = PathBuf::from(&store.snapshots().unwrap()[0].1);
+            store.save(&root, &graph).unwrap()
+        };
+        rusqlite::Connection::open(db)
+            .unwrap()
+            .execute("DROP TABLE explanations", [])
+            .unwrap();
+        assert!(Explanation::restore(db, case.snapshot, entry)
+            .unwrap()
+            .is_none());
+        assert!(case.call_line(*case.basis.keys().next().unwrap()).is_ok());
+        let draft = serde_json::from_value(responses[&entry.0].clone()).unwrap();
+        case.verify(draft).unwrap().save(db).unwrap();
+        let restored = Explanation::restore(db, case.snapshot, entry)
+            .unwrap()
+            .unwrap();
+        compare(&case, restored.draft());
+        assert!(Explanation::restore(db, other, entry).unwrap().is_none());
+        let sql = rusqlite::Connection::open(db).unwrap();
+        sql.execute(
+            "INSERT INTO explanations SELECT ?1,entry,body FROM explanations WHERE snapshot=?2",
+            [other, case.snapshot],
+        )
+        .unwrap();
+        assert!(Explanation::restore(db, other, entry).is_err());
+        sql.execute("DELETE FROM explanations WHERE snapshot=?1", [other])
+            .unwrap();
+        println!(
+            "{}: {} actions, snapshot {} empty",
+            entry.0,
+            restored.draft().steps.len(),
+            other
+        );
+    }
+}

@@ -33,6 +33,52 @@ function NodeChat({ rid, project, codex, subject, close }: {
   </dialog>;
 }
 
+type Explanation = { draft: { steps: { id: string; title: string; nodes: string[] }[] } };
+
+function Actions({ rid, entry, codex, focus, count }: {
+  rid: number; entry: string; codex: boolean; focus: (node: string) => void; count: number;
+}) {
+  const [value, setValue] = useState<Explanation | null>();
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    let active = true;
+    invoke<Explanation | null>("saved_actions", { rid, entry }).then(
+      result => { if (active) setValue(result); },
+      reason => { if (active) { setError(String(reason)); setValue(null); } });
+    return () => { active = false; };
+  }, [rid, entry]);
+
+  async function generate() {
+    setPending(true);
+    setError("");
+    try { setValue(await invoke<Explanation>("generate_actions", { rid, entry, codex })); }
+    catch (reason) { setError(String(reason)); }
+    finally { setPending(false); }
+  }
+
+  if (value === undefined || !count) return null;
+  const matches = value?.draft.steps.filter(step => step.title.toLowerCase().includes(query.trim().toLowerCase()));
+  return <section className="action-search" aria-label="Действия сценария" onKeyDown={e => e.stopPropagation()}>
+    {value ? <>
+      <input type="search" aria-label="Найти действие" placeholder="Найти действие" value={query}
+        onChange={e => setQuery(e.target.value)}
+        onKeyDown={e => { if (e.key === "Enter" && matches?.length) focus(matches[0].nodes[0]); }} />
+      <span role="status">{matches?.length ? "Найдено · " + matches.length : "Нет совпадений"}</span>
+      {query.trim() && <div className="action-hits">{matches?.map(step =>
+        <button key={step.id} onClick={() => focus(step.nodes[0])}>{step.title}</button>)}</div>}
+    </> : <>
+      <button className="secondary" disabled={pending} onClick={generate}>
+        {pending ? "Создаём объяснение…" : "Создать объяснение"}
+      </button>
+      <span>{codex ? "Codex" : "OpenAI API"} получит фрагменты кода. Результат сохранится в этой базе.</span>
+    </>}
+    {count > 32 && <span>Для генерации берём первые 32 перехода.</span>}
+    {error && <span role="alert">{error}</span>}
+  </section>;
+}
+
 export function Workspace({ rid, names, entry, codex, project, back }: Props) {
   const [history, setHistory] = useState<View[]>([]);
   const [view, setView] = useState<View>({ root: entry.id, expanded: false });
@@ -154,6 +200,7 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
         <strong title={entry.summary}>{entry.title}</strong>
         <button onClick={back} aria-label="Закрыть граф">×</button>
       </div>
+      {graph?.root === root && <Actions key={root} rid={rid} entry={root} codex={codex} focus={focus} count={graph.edges.length} />}
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">Подключаем чат…</p>}
       {graph?.root === root && <>

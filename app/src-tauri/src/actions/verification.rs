@@ -45,6 +45,37 @@ struct Bound {
 pub struct Explanation(Bound);
 
 impl Explanation {
+    pub fn restore(
+        db: &std::path::Path,
+        snapshot: i64,
+        entry: &NodeId,
+    ) -> Result<Option<Self>, Error> {
+        let Some(bytes) = Store::open_read_only(db)?.explanation(snapshot, entry)? else {
+            return Ok(None);
+        };
+        let bound: Bound = serde_json::from_slice(&bytes).map_err(|_| Error::Invalid)?;
+        let fragment = Fragment::prepare(
+            db.to_owned(),
+            snapshot,
+            entry.clone(),
+            bound.status.into_keys().collect(),
+        )?;
+        fragment.recheck(&bytes).map(Some)
+    }
+
+    pub fn save(&self, db: &std::path::Path) -> Result<(), Error> {
+        let b = &self.0;
+        // The database or its sources may have changed during generation.
+        let fragment = Fragment::prepare(
+            db.to_owned(),
+            b.snapshot,
+            b.entry.clone(),
+            b.status.keys().copied().collect(),
+        )?;
+        fragment.recheck(&serde_json::to_vec(self).map_err(|_| Error::Invalid)?)?;
+        Ok(Store::open(db)?.save_explanation(b.snapshot, &b.entry, self)?)
+    }
+
     pub fn draft(&self) -> &Draft {
         &self.0.draft
     }

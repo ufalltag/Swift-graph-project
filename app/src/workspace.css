@@ -93,3 +93,15 @@
     animation: none !important; transition: none !important; scroll-behavior: auto !important;
   }
 }
+
+.action-search {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  padding: 6px 12px; border-bottom: var(--divider); font-size: 13px;
+  max-height: 34%; overflow: auto;
+}
+.action-search span { flex: 1 1 140px; color: var(--secondary); overflow-wrap: anywhere; }
+.action-search input { min-width: 0; flex: 2 1 170px; }
+.action-search :is(input, button) { font-size: 13px; padding: 6px 8px; }
+.action-hits { flex-basis: 100%; }
+.action-hits button { width: 100%; text-align: left; background: transparent; color: var(--accent); overflow-wrap: anywhere; }
+.action-hits button:hover { background: var(--highlight); }

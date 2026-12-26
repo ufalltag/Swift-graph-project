@@ -263,6 +263,15 @@ pub(crate) struct Navigator {
 }
 impl tauri::Resource for Navigator {}
 
+impl Navigator {
+    pub(crate) fn fragment_edges(&self, entry: &NodeId) -> Result<Vec<i64>, String> {
+        self.index
+            .lock()
+            .map_err(|_| "Снимок недоступен.")?
+            .action_edges(entry)
+    }
+}
+
 // A snapshot stores the target key, but not necessarily its display name.
 // Show a common source folder when available, retaining the full key for filtering.
 fn module_folders(graph: &Graph) -> BTreeMap<String, Option<String>> {

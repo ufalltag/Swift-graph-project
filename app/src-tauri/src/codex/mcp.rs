@@ -410,3 +410,42 @@ pub async fn close_node_chat(
     let mut state = nav.chat.lock().await;
     state.session.close().await.map_err(|_| UNAVAILABLE)
 }
+
+#[tauri::command]
+pub async fn generate_actions(
+    webview: tauri::Webview,
+    rid: tauri::ResourceId,
+    entry: crate::graph::NodeId,
+    codex: bool,
+    server: State<'_, Server>,
+    login: State<'_, Login>,
+    agent: State<'_, crate::agent::Agent>,
+) -> Result<crate::actions::Explanation, String> {
+    let nav = navigator(&webview, rid)?;
+    let db = nav.database.clone();
+    let snapshot = nav.snapshot;
+    let (entry, edges) =
+        tokio::task::spawn_blocking(move || nav.fragment_edges(&entry).map(|edges| (entry, edges)))
+            .await
+            .map_err(|e| e.to_string())??;
+    let fragment = crate::actions::Fragment::load(db.clone(), snapshot, entry, edges)
+        .await
+        .map_err(|e| e.to_string())?;
+    let result = if codex {
+        login.check_project(&server).await?;
+        let client = server.connect().await.map_err(|e| e.user_message())?;
+        let executable = std::env::current_exe()
+            .map_err(|_| UNAVAILABLE)?
+            .with_file_name("swift-graph-mcp");
+        fragment.codex(&client, &executable, |_| {}).await
+    } else {
+        fragment.direct(&agent).await
+    }
+    .map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        result.save(&db).map_err(|e| e.to_string())?;
+        Ok(result)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
