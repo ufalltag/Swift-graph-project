@@ -63,6 +63,11 @@ async fn actions_codex_live() {
     let mut results = Vec::new();
     for case in cases {
         let result = case.codex(&client, &exe, |_| {}).await;
+        if let Ok(draft) = &result {
+            println!("{} {}", case.entry.0, json!(draft));
+        } else {
+            println!("{} {:?}", case.entry.0, result);
+        }
         results.push((case, result));
     }
     server.shutdown().await.unwrap();
@@ -92,13 +97,13 @@ fn sample() -> (Fragment, Value) {
         snapshot: 1,
         entry: NodeId("n1".into()),
         facts: vec![
-            json!({"edge":7,"source":"n1","target":"n2"}),
+            json!({"edge":7,"source":"n1","target":"n2","kind":"event_delivery"}),
             json!({"edge":11,"source":"n2","certainty":"unresolved"}),
         ],
     };
-    let answer = json!({"start":"a","boundary":"Неизвестно, что произойдёт дальше.",
-        "steps":[{"id":"a","title":"Вы выбираете строку","nodes":["n1","n2"],"operations":[7]}],
-        "transitions":[{"from":"a","to":null,"edge":11,"condition":"","evidence":[]}],
+    let answer = json!({"boundary":"Неизвестно, что произойдёт дальше.",
+        "steps":[{"id":"n1","title":"Вы выбираете строку"}],
+        "transitions":[{"edge":11,"condition":""}],
         "choices":[]});
     (case, answer)
 }
@@ -127,6 +132,7 @@ fn rejects_orphan_choice_and_invented_continuation() {
         .unwrap()
         .push(json!({"id":"b","title":"Продолжить","nodes":["n2"],"operations":[]}));
     assert!(case.parse(&answer.to_string()).is_err());
+    answer["steps"].as_array_mut().unwrap().pop();
     answer["transitions"][0]["to"] = json!("b");
     assert!(case.parse(&answer.to_string()).is_err());
 }
@@ -134,11 +140,16 @@ fn rejects_orphan_choice_and_invented_continuation() {
 #[test]
 fn incomplete_repeated_or_unlisted_edges_do_not_form_a_draft() {
     let (case, mut answer) = sample();
-    for edges in [json!([]), json!([7, 11]), json!([7, 42])] {
-        answer["steps"][0]["operations"] = edges;
+    let original = answer["transitions"].clone();
+    for edges in [
+        json!([]),
+        json!([original[0], original[0]]),
+        json!([{"edge":42,"condition":""}]),
+    ] {
+        answer["transitions"] = edges;
         assert!(case.parse(&answer.to_string()).is_err());
     }
-    answer["steps"][0]["operations"] = json!([7]);
+    answer["transitions"] = original;
     answer["boundary"] = json!("  ");
     assert!(case.parse(&answer.to_string()).is_err());
 }
@@ -154,9 +165,31 @@ async fn actions_local_inputs() {
     .unwrap();
     for case in &cases {
         let first = &rejected[&case.entry.0];
-        let _: Draft = serde_json::from_value(first.clone()).unwrap();
+        let rejected_draft: Draft = serde_json::from_value(first.clone()).unwrap();
+        assert!(case.check_draft(rejected_draft).is_err());
         assert!(case.parse(&first.to_string()).is_err());
-        let answer = reference(&case.entry.0).to_string();
+        let reference = reference(&case.entry.0);
+        let mut choices = reference["choices"].clone();
+        let steps = reference["steps"].as_array().unwrap();
+        for choice in choices.as_array_mut().unwrap() {
+            let at = steps
+                .iter()
+                .find(|step| step["id"] == choice["at"])
+                .unwrap();
+            choice["at"] = at["nodes"][0].clone();
+        }
+        let labels: Vec<_> = steps
+            .iter()
+            .rev()
+            .map(|s| json!({"id":s["nodes"][0],"title":s["title"]}))
+            .collect();
+        let conditions: Vec<_> = reference["transitions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| json!({"edge":t["edge"],"condition":t["condition"]}))
+            .collect();
+        let answer=json!({"steps":labels,"transitions":conditions,"choices":choices,"boundary":reference["boundary"]}).to_string();
         let envelope = json!({"choices":[{"finish_reason":"stop","message":{"content":answer}}]});
         compare(case, &case.parse_completion(&envelope).unwrap());
         compare(case, &case.parse(&answer).unwrap());
@@ -185,10 +218,55 @@ async fn actions_local_inputs() {
         wiki_input["foldCandidates"],
         json!([2619, 3212, 3213, 3550])
     );
+    let cf_hints = cf_input["hints"].to_string();
+    let wiki_hints = wiki_input["hints"].to_string();
+    assert!(cf_hints.contains("журнал") && cf_hints.contains("строк"));
+    assert!(!cf_hints.contains("стать"));
+    assert!(wiki_hints.contains("результатов поиска"));
+    assert!(!wiki_hints.contains("журнал") && !wiki_hints.contains("строк"));
     assert_eq!(wiki_input["unknown"], json!([2620, 3549]));
+    for (input, expected_steps, expected_links) in [(&cf_input, 8, 7), (&wiki_input, 4, 5)] {
+        let outline = &input["outline"];
+        let steps = outline["steps"].as_array().unwrap();
+        let transitions = outline["transitions"].as_array().unwrap();
+        assert_eq!(steps.len(), expected_steps);
+        assert_eq!(transitions.len(), expected_links);
+        for link in transitions {
+            assert!(steps.iter().any(|s| s["id"] == link["from"]));
+            if input["unknown"].as_array().unwrap().contains(&link["edge"]) {
+                assert!(link["to"].is_null());
+            } else {
+                assert!(steps.iter().any(|s| s["id"] == link["to"]));
+            }
+        }
+    }
+    let steps = cf_input["outline"]["steps"].as_array().unwrap();
+    assert_eq!(
+        steps
+            .iter()
+            .filter(|s| s["nodes"].as_array().unwrap().contains(&json!("n64")))
+            .count(),
+        5
+    );
+    assert!(steps
+        .iter()
+        .any(|s| s["id"] == "n53" && s["operations"] == json!([55, 185])));
+    let links = wiki_input["outline"]["transitions"].as_array().unwrap();
+    assert!(links
+        .iter()
+        .any(|t| t["edge"] == 3248 && t["evidence"] == json!([1, 3, 4])));
+    let fallback = links.iter().find(|t| t["edge"] == 3248).unwrap();
+    assert!(fallback["Начало условия"]
+        .as_str()
+        .unwrap()
+        .contains("не выполнено хотя бы одно"));
+    assert!(links
+        .iter()
+        .filter(|t| t["edge"] != 3248)
+        .all(|t| t.get("Начало условия").is_none()));
     let fact = |i: i64| cf.facts.iter().find(|f| f["edge"] == i).unwrap();
-    assert_eq!(fact(186)["oneBasedIndex"], 1);
-    assert_eq!(fact(190)["oneBasedIndex"], 4);
+    assert_eq!(fact(186)["Номер строки"], 1);
+    assert_eq!(fact(190)["Номер строки"], 4);
     assert_eq!(fact(211)["proof"][0]["kind"], "if_true");
     assert_eq!(fact(212)["proof"][0]["kind"], "if_false");
     for id in [205, 206] {
@@ -217,7 +295,6 @@ async fn actions_local_inputs() {
 
 // Same structural rubric for both providers. Wording is assessed separately.
 fn compare(case: &Fragment, draft: &Draft) {
-    println!("{} {}", case.entry.0, json!(draft));
     let (internal, conditional, unknown): (&[i64], &[i64], &[i64]) = match case.entry.0.as_str() {
         "n53" => (
             &[55, 185, 199, 200, 216, 217, 219],
@@ -271,6 +348,9 @@ fn compare(case: &Fragment, draft: &Draft) {
             );
         }
     }
+    for link in &draft.transitions {
+        assert!(!link.condition.contains("oneBasedIndex"));
+    }
     if case.entry.0 == "n53" {
         assert_eq!(step(55).id, step(185).id);
         assert_eq!(transition(213).from, transition(211).from);
@@ -290,6 +370,17 @@ fn compare(case: &Fragment, draft: &Draft) {
             }
         }
     } else {
+        assert!(draft.steps.iter().all(|s| !s.title.contains("строка 1")));
+        assert!(!draft.boundary.contains("записать отметку"));
+        let route = draft
+            .choices
+            .iter()
+            .find(|c| c.at == transition(3551).from)
+            .expect("custom action choice");
+        assert_eq!(route.alternatives.len(), 2);
+        for id in [3549, 3551] {
+            assert!(route.alternatives.contains(&id));
+        }
         for (left, right) in [(3248, 3551), (3551, 3214), (3214, 2620)] {
             assert_eq!(transition(left).to.as_ref(), Some(&transition(right).from));
         }
