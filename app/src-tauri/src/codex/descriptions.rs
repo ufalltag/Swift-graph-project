@@ -151,7 +151,7 @@ impl crate::actions::Fragment {
         client: &Client,
         exe: &Path,
         mut usage: impl FnMut(Value),
-    ) -> Result<crate::actions::Draft, Error> {
+    ) -> Result<crate::actions::Explanation, Error> {
         if !matches!(
             login::account(client).await.map_err(Error::Connection)?,
             State::ChatGpt
@@ -173,7 +173,7 @@ impl crate::actions::Fragment {
             .close()
             .await
             .map_err(|e| Error::Connection(e.message()))?;
-        self.parse(&result.map_err(|_| Error::Interrupted)??)
+        self.verify(self.parse(&result.map_err(|_| Error::Interrupted)??)?)
     }
 }
 

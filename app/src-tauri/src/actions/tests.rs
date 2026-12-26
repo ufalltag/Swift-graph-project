@@ -72,7 +72,7 @@ async fn actions_codex_live() {
     }
     server.shutdown().await.unwrap();
     for (case, result) in results {
-        compare(&case, &result.unwrap());
+        compare(&case, result.unwrap().draft());
     }
 }
 
@@ -87,13 +87,39 @@ async fn actions_direct_live() {
     let dir = tempfile::tempdir().unwrap();
     for case in examples(dir.path()).await {
         let draft = case.direct(&agent).await.unwrap();
-        compare(&case, &draft);
+        compare(&case, draft.draft());
     }
 }
 
 fn sample() -> (Fragment, Value) {
     let case = Fragment {
         db: "unused".into(),
+        basis: [7, 11]
+            .into_iter()
+            .map(|id| {
+                use crate::graph::{Certainty, Location};
+                (
+                    id,
+                    verification::Edge {
+                        source: NodeId(if id == 7 { "n1" } else { "n2" }.into()),
+                        target: (id == 7).then(|| NodeId("n2".into())),
+                        certainty: if id == 7 {
+                            Certainty::Possible
+                        } else {
+                            Certainty::Unresolved
+                        },
+                        location: Location {
+                            file: "Sample.swift".into(),
+                            revision: "v1".into(),
+                            start_byte: 0,
+                            end_byte: 1,
+                        },
+                        evidence: vec![],
+                        call: id == 11,
+                    },
+                )
+            })
+            .collect(),
         snapshot: 1,
         entry: NodeId("n1".into()),
         facts: vec![
@@ -191,8 +217,16 @@ async fn actions_local_inputs() {
             .collect();
         let answer=json!({"steps":labels,"transitions":conditions,"choices":choices,"boundary":reference["boundary"]}).to_string();
         let envelope = json!({"choices":[{"finish_reason":"stop","message":{"content":answer}}]});
-        compare(case, &case.parse_completion(&envelope).unwrap());
-        compare(case, &case.parse(&answer).unwrap());
+        compare(
+            case,
+            case.verify(case.parse_completion(&envelope).unwrap())
+                .unwrap()
+                .draft(),
+        );
+        compare(
+            case,
+            case.verify(case.parse(&answer).unwrap()).unwrap().draft(),
+        );
         let request = case.request();
         assert_eq!(request["store"], false);
         assert!(case
@@ -457,4 +491,194 @@ async fn actions_direct_loopback() {
     let draft = case.send(&agent, "test-only").await.unwrap();
     server.join().unwrap();
     assert_eq!(draft.steps[0].title, "Вы выбираете строку");
+}
+
+#[test]
+fn rejects_model_supplied_snapshot_and_certainty() {
+    let (case, answer) = sample();
+    for field in ["snapshot", "scope", "status", "certainty"] {
+        let mut modified = answer.clone();
+        modified[field] = json!("established");
+        assert!(case.parse(&modified.to_string()).is_err());
+    }
+}
+
+fn rejected(case: &Fragment, original: &Value, mutate: impl FnOnce(&mut Value)) {
+    let mut invalid = original.clone();
+    mutate(&mut invalid);
+    assert!(matches!(
+        case.recheck(&serde_json::to_vec(&invalid).unwrap()),
+        Err(Error::Invalid)
+    ));
+}
+
+fn link(value: &mut Value, id: i64) -> &mut Value {
+    value["draft"]["transitions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|t| t["edge"] == id)
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "uses pinned local snapshots from validate-graph.py, no network"]
+async fn actions_verified_snapshots() {
+    use crate::graph::Certainty::{Established, Possible, Unresolved};
+    let dir = tempfile::tempdir().unwrap();
+    let cases = examples(dir.path()).await;
+    let responses: Value =
+        serde_json::from_str(include_str!("../../../../reports/tasks/10.3-codex.json")).unwrap();
+    for case in &cases {
+        let draft = serde_json::from_value(responses[&case.entry.0].clone()).unwrap();
+        let explanation = case.verify(draft).unwrap();
+        let bound = json!(explanation);
+        let bytes = serde_json::to_vec(&bound).unwrap();
+        let restored = case.recheck(&bytes).unwrap();
+        compare(case, restored.draft());
+        assert_eq!(json!(restored), bound);
+        rejected(case, &bound, |v| v["snapshot"] = json!(2));
+        rejected(case, &bound, |v| v["scope"] = json!("foreign"));
+        rejected(case, &bound, |v| v["entry"] = json!("n0"));
+        rejected(case, &bound, |v| v["draft"]["choices"] = json!([]));
+        rejected(case, &bound, |v| {
+            v["draft"]["steps"][0]["nodes"][0] = json!("n0")
+        });
+        rejected(case, &bound, |v| {
+            v["draft"]["steps"][0]["title"] = json!("Приложение гарантированно откроет статью")
+        });
+        rejected(case, &bound, |v| {
+            v["draft"]["transitions"][0]["edge"] = json!(900000)
+        });
+        rejected(case, &bound, |v| {
+            v["draft"]["choices"][0]["alternatives"][1] = json!(900000)
+        });
+        rejected(case, &bound, |v| {
+            v["draft"]["choices"][0]["input"] = json!(900000)
+        });
+        rejected(case, &bound, |v| {
+            v["draft"]["choices"][0]["continuation"] = json!(900000)
+        });
+
+        // A real second snapshot in the same DB, then a different DB with identical local IDs.
+        let mut store = Store::open(&case.db).unwrap();
+        let graph = store.graph(case.snapshot).unwrap();
+        let root = PathBuf::from(&store.snapshots().unwrap()[0].1);
+        let second = store.save(&root, &graph).unwrap();
+        let ids = case.basis.keys().copied().collect::<Vec<_>>();
+        let shifted = ids
+            .iter()
+            .map(|id| id + graph.records().len() as i64)
+            .collect();
+        let other = Fragment::load(case.db.clone(), second, case.entry.clone(), shifted)
+            .await
+            .unwrap();
+        assert!(other.recheck(&bytes).is_err());
+        let copy = case.db.with_extension("other.sqlite");
+        let same_id = Store::open(&copy).unwrap().save(&root, &graph).unwrap();
+        assert_eq!(same_id, case.snapshot);
+        let other = Fragment::load(copy, same_id, case.entry.clone(), ids)
+            .await
+            .unwrap();
+        assert!(other.recheck(&bytes).is_err());
+
+        if case.entry.0 == "n53" {
+            rejected(case, &bound, |v| {
+                link(v, 190)["condition"] = json!("Выбрана первая строка")
+            });
+            for id in [205, 206] {
+                assert_eq!(restored.certainty(id), Some((Possible, Possible)));
+            }
+            for id in [211, 212, 213] {
+                assert_eq!(restored.certainty(id), Some((Established, Possible)));
+            }
+            rejected(case, &bound, |v| {
+                v["status"]["205"]["target"] = json!("established")
+            });
+            rejected(case, &bound, |v| {
+                link(v, 205)["condition"] = json!("Переключатель выключен")
+            });
+            rejected(case, &bound, |v| {
+                let first = link(v, 211)["condition"].take();
+                link(v, 211)["condition"] = link(v, 212)["condition"].take();
+                link(v, 212)["condition"] = first;
+            });
+            rejected(case, &bound, |v| link(v, 211)["condition"] = json!(""));
+            rejected(case, &bound, |v| link(v, 211)["evidence"] = json!([2]));
+            rejected(case, &bound, |v| link(v, 211)["to"] = json!("n109"));
+            for (id, line) in [(205, 49), (206, 49), (211, 71), (212, 73), (213, 75)] {
+                assert_eq!(case.call_line(id).unwrap().0, line);
+            }
+            println!("ControlFlow: B 211/212 + 213, P2 205/206, source lines 49/71/73/75");
+        } else {
+            rejected(case, &bound, |v| {
+                link(v, 3248)["condition"] = json!("Если выполнены все условия")
+            });
+            assert_eq!(restored.certainty(3248), Some((Possible, Possible)));
+            for id in [3551, 3214] {
+                assert_eq!(restored.certainty(id), Some((Established, Possible)));
+            }
+            assert_eq!(restored.certainty(3549), Some((Unresolved, Unresolved)));
+            rejected(case, &bound, |v| {
+                v["status"]["3214"]["path"] = json!("established")
+            });
+            rejected(case, &bound, |v| link(v, 3549)["to"] = json!("n1377"));
+            rejected(case, &bound, |v| link(v, 3248)["to"] = json!("n797"));
+            rejected(case, &bound, |v| {
+                link(v, 3248)["condition"] = json!("Статья обязательно откроется")
+            });
+            // E02 ends at tap. E03/E04 have no resolved target. E05 starts a separate fragment.
+            assert!(Fragment::load(
+                case.db.clone(),
+                1,
+                NodeId("n171".into()),
+                vec![2061, 2186, 3229, 3248]
+            )
+            .await
+            .is_err());
+            let prefix =
+                Fragment::load(case.db.clone(), 1, NodeId("n171".into()), vec![2061, 2186])
+                    .await
+                    .unwrap();
+            let mut invented = sample().1;
+            invented["steps"] =
+                json!([{"id":"n171","title":"Выбор"},{"id":"n295","title":"Запрос"}]);
+            invented["transitions"] = json!([{"edge":2061,"condition":""},{"edge":2186,"condition":"Если найден индекс результата"}]);
+            let valid = prefix.parse(&invented.to_string()).unwrap();
+            let verified = prefix.verify(valid).unwrap();
+            assert_eq!(verified.certainty(2186), Some((Unresolved, Unresolved)));
+            rejected(&prefix, &json!(verified), |v| {
+                link(v, 2186)["to"] = json!("n1414")
+            });
+            assert_eq!(prefix.call_line(2186).unwrap().0, 441);
+            assert!(case.call_line(2186).is_err());
+            for (id, line) in [(3248, 106), (3551, 164), (3214, 58)] {
+                assert_eq!(case.call_line(id).unwrap().0, line);
+            }
+            println!(
+                "Wikipedia: rejected E03 → E05, E05–E07 possible, source lines 441/106/164/58"
+            );
+        }
+    }
+}
+
+#[test]
+fn rechecks_snapshot_operations_and_unresolved_endpoint() {
+    let (case, answer) = sample();
+    let valid = case
+        .verify(case.parse(&answer.to_string()).unwrap())
+        .unwrap();
+    let bound = json!(valid);
+    assert!(case.recheck(&serde_json::to_vec(&bound).unwrap()).is_ok());
+    rejected(&case, &bound, |v| v["snapshot"] = json!(2));
+    rejected(&case, &bound, |v| {
+        v["status"]["7"]["target"] = json!("established")
+    });
+    rejected(&case, &bound, |v| {
+        v["draft"]["steps"][0]["operations"] = json!([11])
+    });
+    rejected(&case, &bound, |v| link(v, 11)["to"] = json!("n1"));
+    rejected(&case, &bound, |v| {
+        v["draft"]["boundary"] = json!("Это произойдёт всегда.")
+    });
 }

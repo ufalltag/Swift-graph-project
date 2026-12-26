@@ -5,7 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-25.
 //
 
-//! Unverified model output. Never use as a replacement for the snapshot.
+//! Labels are untrusted until checked against the selected execution edges.
 use crate::{
     agent::{Agent, MODEL},
     description::Error,
@@ -20,6 +20,8 @@ use std::{
     time::Duration,
 };
 
+mod verification;
+pub use verification::Explanation;
 #[cfg(test)]
 mod tests;
 
@@ -91,7 +93,8 @@ pub struct Draft {
 pub struct Fragment {
     pub(crate) db: PathBuf,
     pub(crate) snapshot: i64,
-    pub entry: NodeId,
+    entry: NodeId,
+    basis: BTreeMap<i64, verification::Edge>,
     facts: Vec<Value>,
 }
 
@@ -108,7 +111,9 @@ impl Fragment {
     }
 
     fn prepare(db: PathBuf, snapshot: i64, entry: NodeId, edges: Vec<i64>) -> Result<Self, Error> {
+        let db = db.canonicalize().map_err(crate::store::StoreError::from)?;
         let store = Store::open_read_only(&db)?;
+        let mut basis = BTreeMap::new();
         let (graph, ids) = store.graph_with_ids(snapshot)?;
         let mut selected: HashSet<_> = edges.iter().copied().collect();
         if !(1..=32).contains(&edges.len()) || selected.len() != edges.len() {
@@ -145,6 +150,17 @@ impl Fragment {
                 Target::Resolved { node } => Some(node),
                 Target::Unresolved { .. } => None,
             };
+            basis.insert(
+                edge,
+                verification::Edge {
+                    source: source.clone(),
+                    target: to.cloned(),
+                    certainty: *certainty,
+                    location: location.clone(),
+                    evidence: evidence.clone(),
+                    call: matches!(kind, TransitionKind::Call),
+                },
+            );
             links.push((source, to));
             let mut proof = Vec::new();
             let mut one_based_index = None;
@@ -198,6 +214,7 @@ impl Fragment {
             db,
             snapshot,
             entry,
+            basis,
             facts,
         })
     }
@@ -224,7 +241,7 @@ impl Fragment {
             let initializer = fact["targetName"]
                 .as_str()
                 .is_some_and(|s| s.starts_with("init("));
-            if fact["kind"] == "event_delivery"
+            if (fact["kind"] == "event_delivery" && fact["source"] == self.entry.0)
                 || (leaf
                     && fact["kind"] == "call"
                     && fact["external"] == false
@@ -365,6 +382,9 @@ impl Fragment {
 
     pub(crate) fn parse(&self, text: &str) -> Result<Draft, Error> {
         let mut answer: Value = serde_json::from_str(text).map_err(|_| Error::Invalid)?;
+        if answer.as_object().map(|m| m.len()) != Some(4) {
+            return Err(Error::Invalid);
+        }
         let mut draft = self.context()["outline"].take();
         for (group, key, label) in [
             ("steps", "id", "title"),
@@ -436,9 +456,9 @@ impl Fragment {
         Ok(d)
     }
 
-    pub async fn direct(&self, agent: &Agent) -> Result<Draft, Error> {
+    pub async fn direct(&self, agent: &Agent) -> Result<Explanation, Error> {
         let key = agent.connected_key().await.map_err(Error::Connection)?;
-        self.send(agent, &key).await
+        self.verify(self.send(agent, &key).await?)
     }
 
     async fn send(&self, agent: &Agent, key: &str) -> Result<Draft, Error> {
