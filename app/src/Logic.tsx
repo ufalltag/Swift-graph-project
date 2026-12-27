@@ -6,7 +6,8 @@
 //
 
 import { targetName, type Link, type Names } from "./Graph";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useMemo } from "react";
+import { Network, type NetworkProps, type Vertex } from "./Network";
 
 type Step = { id: string; title: string; nodes: string[]; operations: number[] };
 type Transition = { edge: number; from: string; to: string | null; condition: string };
@@ -27,6 +28,7 @@ export function StepInspector({ value, step, edges, names, open, close }: {
   function reason(link: Transition, before: boolean) {
     return <p key={link.edge}>
       <strong>{before ? title(link.from) : link.to ? title(link.to) : "Продолжение неизвестно"}</strong>
+      {draft.choices.some(c => c.continuation === link.edge) && <small>После любого из вариантов</small>}
       {link.condition && <span>{link.condition}</span>}
       {status[link.edge].path === "possible" && <small>Возможный переход</small>}
     </p>;
@@ -52,76 +54,29 @@ export function StepInspector({ value, step, edges, names, open, close }: {
   </aside>;
 }
 
-export function Logic({ value, selected, select, position, zoom, setZoom }: {
-  position: { x: number; y: number }; zoom: number; setZoom: (scale: number) => void;
-  value: Explanation; selected?: string; select: (id: string) => void;
+export function Logic({ value, ...props }: Pick<NetworkProps, "camera" | "restore" | "remember" | "positions" | "selected" | "focus"> & {
+  value: Explanation;
 }) {
   const { draft, status } = value;
-  const steps = new Map(draft.steps.map(step => [step.id, step]));
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const scroll = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = scroll.current!;
-    element.scrollTo(position.x, position.y);
-    return () => {
-      position.x = element.scrollLeft;
-      position.y = element.scrollTop;
-    };
-  }, [position]);
-  const previous = useRef({ selected, zoom });
-  useLayoutEffect(() => {
-    if (selected && (previous.current.selected !== selected || previous.current.zoom !== zoom)) buttons.current.get(selected)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    previous.current = { selected, zoom };
-  }, [selected, zoom]);
-  const seen = new Set<string>();
-
-  function branch(link: Transition): ReactNode {
-    const possible = status[link.edge].path === "possible";
-    return <div key={link.edge} data-edge={link.edge} className="logic-branch">
-      <div className="logic-condition">
-        {link.condition && <span>{link.condition}</span>}
-        {possible && <small>Возможный переход</small>}
-      </div>
-      {link.to === null ? <div className="logic-end">Продолжение неизвестно</div> : visit(link.to)}
-    </div>;
-  }
-
-  function visit(id: string): ReactNode {
-    const step = steps.get(id)!;
-    // A shared destination or a cycle links back to the existing step.
-    if (seen.has(id)) return <button className="logic-ref" onClick={() => {
-      select(id);
-      buttons.current.get(id)?.focus();
-    }}>К шагу «{step.title}»</button>;
-    seen.add(id);
-    const outgoing = draft.transitions.filter(link => link.from === id);
-    const choices = draft.choices.filter(choice => choice.at === id);
-    const tails = outgoing.filter(link => choices.some(choice => choice.continuation === link.edge));
-    const branches = outgoing.filter(link => !tails.includes(link));
-    const choice = choices.find(item => item.alternatives.length === branches.length
-      && branches.every(link => item.alternatives.includes(link.edge)));
-    return <>
-      <button className="logic-step" data-step={id} aria-pressed={selected === id}
-        ref={el => { if (el) buttons.current.set(id, el); else buttons.current.delete(id); }}
-        onClick={() => select(id)}>{step.title}</button>
-      {branches.length > 0 && <div className="logic-fork" role="group"
-        aria-label={choice ? "Варианты выбора" : "Следующие действия"}>{branches.map(branch)}</div>}
-      {tails.length > 0 && <div className="logic-join">
-        <strong>{choice ? "После любого из вариантов" : "Общее продолжение"}</strong>
-        {tails.map(branch)}
-      </div>}
-    </>;
-  }
-
+  const { vertices, connections } = useMemo(() => {
+    const vertices: Vertex[] = draft.steps.map(({ id, title }) => ({ id, title, kind: "action" }));
+    const connections = draft.transitions.map(t => {
+      const target = t.to ?? "unknown:" + t.edge;
+      if (!t.to) vertices.push({ id: target, kind: "unknown", title: "Продолжение неизвестно", edge: t.edge });
+      const path = status[t.edge].path;
+      const label = [
+        draft.choices.some(c => c.continuation === t.edge) && "После любого из вариантов",
+        t.condition, path === "possible" && "Возможный переход",
+        !t.to && "Продолжение неизвестно",
+      ].filter(Boolean).join(" · ") || "Следующий шаг";
+      return { id: t.edge, source: t.from, target, status: path, label,
+        description: label + " → " + vertices.find(v => v.id === target)!.title };
+    });
+    return { vertices, connections };
+  }, [draft, status]);
   return <>
-    <div ref={scroll} className="logic-scroll" tabIndex={0} role="region" aria-label="Граф действий">
-      <div className="logic-tree" style={{ zoom: zoom / 100 }}>{visit(draft.start)}</div>
-    </div>
-    <div className="canvas-bar footer">
-      <button aria-label="Уменьшить граф действий" disabled={zoom <= 50} onClick={() => setZoom(zoom - 10)}>−</button>
-      <button aria-label="Сбросить масштаб" onClick={() => setZoom(100)}>{zoom}%</button>
-      <button aria-label="Увеличить граф действий" disabled={zoom >= 200} onClick={() => setZoom(zoom + 10)}>+</button>
-    </div>
+    <Network {...props} logic root={draft.start} vertices={vertices} connections={connections}
+      inspect={id => props.focus(connections.find(link => link.id === id)!.source)} />
     <div className="logic-boundary"><strong>Граница известного пути</strong> {draft.boundary}</div>
   </>;
 }

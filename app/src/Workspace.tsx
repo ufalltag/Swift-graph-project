@@ -8,14 +8,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Chat, type Project } from "./Chat";
-import type { Viewport } from "@xyflow/react";
+import type { Viewport, XYPosition } from "@xyflow/react";
 import { Graph, type Camera, type Link, type Names } from "./Graph";
 import { Inspector, Callers } from "./Inspector";
 import { Logic, StepInspector, type Explanation } from "./Logic";
 import "./workspace.css";
 
 export type Entry = { id: string; title: string; summary: string };
-type Props = { entry: Entry; rid: number; names: Names; codex: boolean; project: Project; back: () => void };
+type Props = { sidebar: boolean; toggleSidebar: () => void; entry: Entry; rid: number; names: Names; codex: boolean; project: Project; back: () => void };
 type Selection = { node: string } | { edge: Link };
 type View = { root: string; selection?: Selection; expanded: boolean; restore?: Viewport };
 
@@ -73,7 +73,7 @@ function Actions({ state, codex, focus, count }: {
       <input type="search" aria-label="Найти действие" placeholder="Найти действие" value={query}
         onChange={e => setQuery(e.target.value)}
         onKeyDown={e => { if (e.key === "Enter" && matches?.length) focus(matches[0].id); }} />
-      <span role="status">{matches?.length ? "Найдено · " + matches.length : "Нет совпадений"}</span>
+      {query.trim() && <span role="status">{matches?.length ? "Найдено · " + matches.length : "Нет совпадений"}</span>}
       {query.trim() && <div className="action-hits">{matches?.map(step =>
         <button key={step.id} onClick={() => focus(step.id)}>{step.title}</button>)}</div>}
     </> : <>
@@ -87,13 +87,15 @@ function Actions({ state, codex, focus, count }: {
   </section>;
 }
 
-export function Workspace({ rid, names, entry, codex, project, back }: Props) {
+export function Workspace({ sidebar, toggleSidebar, rid, names, entry, codex, project, back }: Props) {
   const state = useExplanation(rid, entry.id, codex);
   const logic = state.value && !state.code;
+  const [showInspector, setShowInspector] = useState(true);
   const [selected, setSelected] = useState<string>();
   const step = logic && state.value?.draft.steps.find(item => item.id === selected);
-  const [scale, setScale] = useState(100);
-  const position = useRef({ x: 0, y: 0 });
+  const logicView = useRef<Viewport | undefined>(undefined);
+  const logicPositions = useRef(new Map<string, XYPosition>());
+  const codePositions = useRef(new Map<string, XYPosition>());
   const [scenario, setScenario] = useState<Link[]>([]);
   const canvas = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<View[]>([]);
@@ -128,6 +130,7 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
 
   const alternative = graph?.edges.find(e => !e.preferred);
   function visit(next: View) {
+    if (next.selection) setShowInspector(true);
     const restore = camera.current?.getViewport();
     setHistory(old => [...old.slice(-49), { ...view, restore }]);
     setView({ ...next, restore: undefined });
@@ -188,16 +191,15 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
     setSelected(id);
     const target = canvas.current?.querySelector<HTMLButtonElement>(`[data-step="${CSS.escape(id)}"]`);
     target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "center", inline: "center" });
   }
   const actions = { rid, names, focus, inspect };
   const showCode = state.value !== undefined && !logic;
-  return <div className={showCode || step ? "workspace" : "workspace wide"} onKeyDown={e => {
+  return <div className={(showCode && showInspector) || step ? "workspace" : "workspace wide"} onKeyDown={e => {
     if (chat || busy) return;
     if (e.key === "Escape") return back();
     if (!showCode) {
       if (e.metaKey && e.code === "BracketLeft") { e.preventDefault(); back(); }
-      return;
+      if (!["Equal", "Minus", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) return;
     }
     if (e.metaKey && e.code === "BracketLeft") { e.preventDefault(); return undo(); }
     const flow = camera.current;
@@ -230,22 +232,34 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
   }}>
     <div className="canvas" ref={canvas}>
       <div className="canvas-bar">
+        <button aria-label="Боковая панель" aria-expanded={sidebar} title="Сценарии и дерево проекта" onClick={toggleSidebar}>
+          <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="1" y="1" width="16" height="14" rx="3" /><path d="M6 1v14" />
+          </svg>
+        </button>
         <button ref={title} onClick={logic ? back : undo} title="Назад (⌘[)">‹ Назад</button>
         <strong title={logic ? undefined : entry.summary}>{logic ? state.value?.draft.steps.find(step => step.id === entry.id)?.title : entry.title}</strong>
         {state.value !== undefined && <div className="mode-switch" role="group" aria-label="Режим графа">
           <button disabled={!state.value} title={state.value ? undefined : "Для логики нужно объяснение"} aria-pressed={!!logic} onClick={() => state.setCode(false)}>Логика</button>
           <button aria-pressed={showCode} onClick={() => state.setCode(true)}>Код</button>
         </div>}
+        {showCode && <button aria-label="Инспектор" title="Инспектор" aria-expanded={showInspector}
+          onClick={() => setShowInspector(!showInspector)}>
+          <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="1" y="1" width="16" height="14" rx="3" /><path d="M12 1v14" />
+          </svg>
+        </button>}
         <button onClick={back} aria-label="Закрыть граф">×</button>
       </div>
       <Actions state={state} codex={codex} focus={findStep} count={scenario.length} />
       {state.value === undefined && <p role="status">Открываем сценарий…</p>}
-      {logic && state.value && <Logic value={state.value} selected={selected} select={setSelected}
-        zoom={scale} setZoom={setScale} position={position.current} />}
+      {logic && state.value && <Logic value={state.value} selected={selected} focus={setSelected}
+        camera={camera} positions={logicPositions.current} restore={logicView.current}
+        remember={viewport => { logicView.current = viewport; }} />}
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">Подключаем чат…</p>}
       {showCode && graph?.root === root && <>
-        <Graph key={root} root={root} links={links} names={names} selected={edge?.id} node={node ?? (!edge ? root : undefined)}
+        <Graph positions={codePositions.current} key={root} root={root} links={links} names={names} selected={edge?.id} node={node ?? (!edge ? root : undefined)}
           camera={camera} restore={view.restore} focus={focus} inspect={inspect} />
         <div className="canvas-bar footer">
           <span>Переходы · {links.length} из {graph.edges.length}</span>
@@ -269,7 +283,7 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
         state.setCode(true);
         title.current?.focus();
       }} />}
-    {showCode && graph?.root === root && (edge
+    {showCode && showInspector && graph?.root === root && (edge
       ? <Inspector key={edge.id} edge={edge} {...actions} />
       : <Callers key={node ?? root} {...actions} node={names.get(node ?? root)!} chat={() => {
           if (!busy) void openChat(node ?? root);

@@ -84,8 +84,8 @@ for (const theme of ["light", "dark"]) for (const motion of ["no-preference", "r
       getComputedStyle(el).backgroundColor, getComputedStyle(el.querySelector("code")).color,
     ]);
     const colors = {
-      light: ["rgb(255, 255, 255)", "rgb(25, 27, 32)"],
-      dark: ["rgb(34, 34, 38)", "rgb(245, 245, 247)"],
+      light: ["rgb(20, 138, 206)", "rgb(36, 62, 86)"],
+      dark: ["rgb(108, 202, 255)", "rgb(218, 235, 250)"],
     };
     assert.deepEqual(await palette(), colors[theme]);
     const other = theme === "light" ? "dark" : "light";
@@ -93,6 +93,15 @@ for (const theme of ["light", "dark"]) for (const motion of ["no-preference", "r
     assert.deepEqual(await palette(), colors[other]);
     await page.getByLabel("Оформление").selectOption(theme);
     assert.deepEqual(await palette(), colors[theme]);
+    for (const [label, selector] of [["Боковая панель", ".sidebar"], ["Инспектор", ".inspector"]]) {
+      const button = page.getByRole("button", { name: label, exact: true });
+      const panel = page.locator(selector);
+      const visible = await panel.isVisible();
+      await button.click();
+      assert.equal(await panel.isVisible(), !visible);
+      await button.click();
+      assert.equal(await panel.isVisible(), visible);
+    }
     await page.getByTitle("Назад (⌘[)").focus();
     const start = await position();
     await press("ArrowRight");
@@ -146,49 +155,60 @@ for (const [entry, theme] of [["n53", "light"], ["n1414", "dark"]]) {
     await page.locator(".hits button").first().click();
     const logic = page.getByRole("region", { name: "Граф действий" });
     await logic.waitFor();
-    assert.equal(await page.locator(".inspector, .react-flow").count(), 0);
+    assert.equal(await page.locator(".inspector").count(), 0);
     assert.equal(await page.locator(".logic-step").count(), draft.steps.length);
     assert.equal(await page.locator(".logic-end").count(), draft.transitions.filter(t => t.to === null).length);
     assert.ok((await page.locator(".logic-boundary").innerText()).includes(draft.boundary));
-    assert.equal(await logic.locator(".logic-condition small").count(), draft.transitions.length - (entry === "n53" ? 0 : 2));
+    await logic.locator(".route").first().waitFor();
+    await page.mouse.move(2, 2);
+
     for (const link of draft.transitions) {
-      const branch = logic.locator(`[data-edge="${link.edge}"]`);
-      const target = branch.locator(":scope > .logic-step, :scope > .logic-end");
-      assert.equal(await target.innerText(), draft.steps.find(step => step.id === link.to)?.title ?? "Продолжение неизвестно");
-      const label = branch.locator(":scope > .logic-condition > span");
-      assert.deepEqual(await label.allTextContents(), link.condition ? [link.condition] : []);
+      const label = await logic.locator(`[data-edge="${link.edge}"]`).getAttribute("aria-label");
+      assert.ok(label.includes(link.condition));
+      assert.ok(label.endsWith(draft.steps.find(step => step.id === link.to)?.title ?? "Продолжение неизвестно"));
+      assert.equal(label.includes("Возможный переход"), link.to !== null);
     }
-    if (entry === "n53") assert.match(await page.locator(".logic-join").innerText(), /отметку о завершении/);
+    if (entry === "n53") assert.match(await logic.locator('[data-edge="213"]').getAttribute("aria-label"), /После любого из вариантов.*отметку о завершении/);
+    const start = logic.locator(".origin button");
+    await start.hover();
+    await logic.locator(".symbol.dim").first().waitFor();
+    const origin = await start.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(origin.x + 45, origin.y + 42, { steps: 6 });
+    await page.mouse.up();
+    assert.ok((await start.boundingBox()).x > origin.x + 10);
     const action = draft.steps.find(step => step.operations.length && draft.transitions.some(t => t.to === step.id));
     await logic.locator(`[data-step="${action.id}"]`).click();
     const details = page.getByLabel("Инспектор действия");
     const incoming = draft.transitions.find(t => t.to === action.id);
     assert.ok((await details.innerText()).includes(incoming.condition));
-    await page.getByLabel("Увеличить граф действий").click();
-    const viewport = () => logic.evaluate(el => [el.scrollLeft, el.scrollTop, el.firstChild.style.zoom]);
-    await logic.evaluate(el => el.scrollTo(67, 117));
+    const viewport = () => logic.locator(".react-flow__viewport").evaluate(el => el.style.transform);
+    const initial = await viewport();
+    await page.getByLabel("Увеличить", { exact: true }).click();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
     const before = await viewport();
-    assert.ok(before[0] > 0 && before[1] > 0);
-    t.diagnostic(JSON.stringify(before));
-    assert.equal(before[2], "1.1");
+    assert.notEqual(before, initial);
+    t.diagnostic(before);
     for (const id of [action.operations[0], incoming.edge]) {
       await details.getByRole("button", { name: new RegExp("№ " + id) }).click();
       assert.ok((await page.locator('.route[aria-pressed="true"]').getAttribute("aria-label")).includes("№ " + id + " →"));
       assert.equal(await page.locator(".inspector pre").innerText(), "call" + id + "()");
       assert.match(await page.locator(".inspector").innerText(), /Строка 58/);
       await page.getByRole("button", { name: "Логика", exact: true }).click();
+      await logic.locator(".route").first().waitFor();
       assert.deepEqual(await viewport(), before);
-      assert.equal(await logic.locator('[aria-pressed="true"]').innerText(), action.title);
+      assert.equal(await logic.locator('.logic-step[aria-pressed="true"]').innerText(), action.title);
     }
     const target = draft.steps.at(-1);
     await page.getByLabel("Найти действие").fill(target.title);
     await page.keyboard.press("Enter");
-    assert.equal(await logic.locator('[aria-pressed="true"]').innerText(), target.title);
+    assert.equal(await logic.locator('.logic-step[aria-pressed="true"]').innerText(), target.title);
     await page.getByRole("button", { name: "Код", exact: true }).click();
     await page.locator(".route").first().waitFor();
     assert.equal(await logic.count(), 0);
     await page.getByRole("button", { name: "Логика", exact: true }).click();
     await logic.waitFor();
-    assert.equal(await logic.locator('[aria-pressed="true"]').innerText(), target.title);
+    assert.equal(await logic.locator('.logic-step[aria-pressed="true"]').innerText(), target.title);
   });
 }

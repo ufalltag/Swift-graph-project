@@ -41,6 +41,7 @@ function Results({ catalog, codex }: { catalog: Catalog; codex: boolean }) {
   const [event, setEvent] = useState("");
   const [items, setItems] = useState<Item[]>();
   const [error, setError] = useState("");
+  const [sidebar, setSidebar] = useState(false);
   const [opened, setOpened] = useState<Entry>();
   const [tree, setTree] = useState(false);
   const [names, setNames] = useState<Names>();
@@ -92,7 +93,7 @@ function Results({ catalog, codex }: { catalog: Catalog; codex: boolean }) {
     pending.current = null;
     if (items && key && document.activeElement === search.current) activate(key);
   }, [items]);
-  return <div className={opened ? "explorer" : "browse"}>
+  return <div className={opened ? (sidebar ? "explorer" : "explorer collapsed") : "browse"}>
     <div className="sidebar">
       <div className="tabs">
         <button aria-pressed={!tree} onClick={() => setTree(false)}>Сценарии</button>
@@ -150,7 +151,7 @@ function Results({ catalog, codex }: { catalog: Catalog; codex: boolean }) {
         </div>
       </section>
     </div>
-    {opened && names && <Workspace key={opened.id} rid={rid} names={names} entry={opened} codex={codex}
+    {opened && names && <Workspace sidebar={sidebar} toggleSidebar={() => setSidebar(!sidebar)} key={opened.id} rid={rid} names={names} entry={opened} codex={codex}
       project={{ snapshot: catalog.snapshot, root: catalog.snapshots.find(([id]) => id === catalog.snapshot)![1] }}
       back={() => setOpened(undefined)} />}
   </div>;
