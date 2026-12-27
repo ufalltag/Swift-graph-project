@@ -39,7 +39,18 @@ function bridge({ name, explanation }) {
     inspect_edge: { location: { file: "Test.swift", start_byte: 0, end_byte: 6 }, source: { text: "open()" }, evidence: [] },
     node_calls: { incoming: [], outgoing: [] },
   };
-  window.__TAURI_INTERNALS__ = { invoke: async command => commands[command] };
+  if (explanation) {
+    const { steps, transitions } = explanation.draft;
+    const ids = [...steps.flatMap(step => step.operations), ...transitions.map(t => t.edge)];
+    commands.scenario_steps.edges = ids.map(id =>
+      edge(id, start, "b", "call", "possible", steps.some(step => step.operations.includes(id)) ? undefined : "Test"));
+  }
+  window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+    if (command === "inspect_edge" && explanation) {
+      return { ...commands.inspect_edge, source: { text: "call" + args.edge + "()", line: 58 } };
+    }
+    return commands[command];
+  } };
 }
 
 async function openWorkspace(t, theme, motion, explanation = null) {
@@ -148,6 +159,27 @@ for (const [entry, theme] of [["n53", "light"], ["n1414", "dark"]]) {
       assert.deepEqual(await label.allTextContents(), link.condition ? [link.condition] : []);
     }
     if (entry === "n53") assert.match(await page.locator(".logic-join").innerText(), /отметку о завершении/);
+    const action = draft.steps.find(step => step.operations.length && draft.transitions.some(t => t.to === step.id));
+    await logic.locator(`[data-step="${action.id}"]`).click();
+    const details = page.getByLabel("Инспектор действия");
+    const incoming = draft.transitions.find(t => t.to === action.id);
+    assert.ok((await details.innerText()).includes(incoming.condition));
+    await page.getByLabel("Увеличить граф действий").click();
+    const viewport = () => logic.evaluate(el => [el.scrollLeft, el.scrollTop, el.firstChild.style.zoom]);
+    await logic.evaluate(el => el.scrollTo(67, 117));
+    const before = await viewport();
+    assert.ok(before[0] > 0 && before[1] > 0);
+    t.diagnostic(JSON.stringify(before));
+    assert.equal(before[2], "1.1");
+    for (const id of [action.operations[0], incoming.edge]) {
+      await details.getByRole("button", { name: new RegExp("№ " + id) }).click();
+      assert.ok((await page.locator('.route[aria-pressed="true"]').getAttribute("aria-label")).includes("№ " + id + " →"));
+      assert.equal(await page.locator(".inspector pre").innerText(), "call" + id + "()");
+      assert.match(await page.locator(".inspector").innerText(), /Строка 58/);
+      await page.getByRole("button", { name: "Логика", exact: true }).click();
+      assert.deepEqual(await viewport(), before);
+      assert.equal(await logic.locator('[aria-pressed="true"]').innerText(), action.title);
+    }
     const target = draft.steps.at(-1);
     await page.getByLabel("Найти действие").fill(target.title);
     await page.keyboard.press("Enter");

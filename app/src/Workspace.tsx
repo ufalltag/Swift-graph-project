@@ -11,7 +11,7 @@ import { Chat, type Project } from "./Chat";
 import type { Viewport } from "@xyflow/react";
 import { Graph, type Camera, type Link, type Names } from "./Graph";
 import { Inspector, Callers } from "./Inspector";
-import { Logic, type Explanation } from "./Logic";
+import { Logic, StepInspector, type Explanation } from "./Logic";
 import "./workspace.css";
 
 export type Entry = { id: string; title: string; summary: string };
@@ -91,12 +91,15 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
   const state = useExplanation(rid, entry.id, codex);
   const logic = state.value && !state.code;
   const [selected, setSelected] = useState<string>();
+  const step = logic && state.value?.draft.steps.find(item => item.id === selected);
+  const [scale, setScale] = useState(100);
+  const position = useRef({ x: 0, y: 0 });
+  const [scenario, setScenario] = useState<Link[]>([]);
   const canvas = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<View[]>([]);
   const [view, setView] = useState<View>({ root: entry.id, expanded: false });
   const { root, expanded, selection } = view;
   const [graph, setGraph] = useState<{ root: string; edges: Link[] }>();
-  const [count, setCount] = useState(0);
   const [error, setError] = useState("");
   const [chat, setChat] = useState("");
   const [busy, setBusy] = useState(false);
@@ -111,7 +114,7 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
       result => {
         if (!current) return;
         setGraph({ root, edges: result.edges });
-        if (root === entry.id) setCount(result.edges.length);
+        if (root === entry.id) setScenario(result.edges);
       },
       e => { if (current) setError(String(e)); });
     return () => { current = false; };
@@ -189,7 +192,7 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
   }
   const actions = { rid, names, focus, inspect };
   const showCode = state.value !== undefined && !logic;
-  return <div className={showCode ? "workspace" : "workspace wide"} onKeyDown={e => {
+  return <div className={showCode || step ? "workspace" : "workspace wide"} onKeyDown={e => {
     if (chat || busy) return;
     if (e.key === "Escape") return back();
     if (!showCode) {
@@ -235,9 +238,10 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
         </div>}
         <button onClick={back} aria-label="Закрыть граф">×</button>
       </div>
-      <Actions state={state} codex={codex} focus={findStep} count={count} />
+      <Actions state={state} codex={codex} focus={findStep} count={scenario.length} />
       {state.value === undefined && <p role="status">Открываем сценарий…</p>}
-      {logic && state.value && <Logic value={state.value} selected={selected} select={setSelected} />}
+      {logic && state.value && <Logic value={state.value} selected={selected} select={setSelected}
+        zoom={scale} setZoom={setScale} position={position.current} />}
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">Подключаем чат…</p>}
       {showCode && graph?.root === root && <>
@@ -256,6 +260,15 @@ export function Workspace({ rid, names, entry, codex, project, back }: Props) {
         </div>
       </>}
     </div>
+    {step && state.value && <StepInspector key={step.id} value={state.value} step={step}
+      edges={scenario} names={names} close={() => {
+        canvas.current?.querySelector<HTMLButtonElement>(".logic-step[aria-pressed=true]")?.focus();
+        setSelected(undefined);
+      }} open={link => {
+        visit({ root: entry.id, expanded: !link.preferred, selection: { edge: link } });
+        state.setCode(true);
+        title.current?.focus();
+      }} />}
     {showCode && graph?.root === root && (edge
       ? <Inspector key={edge.id} edge={edge} {...actions} />
       : <Callers key={node ?? root} {...actions} node={names.get(node ?? root)!} chat={() => {
