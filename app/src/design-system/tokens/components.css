@@ -1,0 +1,35 @@
+/*
+  components.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+:root {
+  --divider: var(--hairline) solid var(--rule);
+  --radius-control: var(--round-8);
+  --radius-field: var(--round-12);
+  --radius-segment: var(--round-6);
+  --inspector-shadow: calc(-1 * var(--space-2)) 0 var(--space-8) var(--shadow-color);
+  --icon-size: var(--size-20);
+  --panel-opacity: 96%;
+  --toolbar-height: var(--size-52);
+  --sidebar-min-width: var(--size-220);
+  --sidebar-width: var(--size-264);
+  --sidebar-max-width: var(--size-340);
+  --inspector-width: min(var(--size-400), 45vw);
+  --scenario-row-min-height: var(--space-12);
+  --document-width: var(--size-720);
+  --question-height: var(--size-44);
+  --footer-height: var(--size-72);
+  --button-color: var(--accent);
+  --button-background: var(--side);
+  --button-hover: var(--active);
+  --search-border: var(--control);
+  --search-hover-border: var(--accent);
+  --selection-marker: inset var(--selection-width) 0 var(--accent);
+  --focus-ring: var(--focus-width) solid var(--focus);
+  --segment-inset: calc(var(--space-1) - var(--hairline));
+}
+@media (prefers-color-scheme: dark) {
+  :root { --panel-opacity: 90% }
+}

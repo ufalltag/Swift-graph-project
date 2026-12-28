@@ -24,6 +24,26 @@ const browser = await chromium.launch({channel:"chrome",headless:false});
 const settings = {host:"127.0.0.1",port:0,strictPort:false};
 const sections = ["Состояния","Типографика","Цвета","Интервалы","Иконки"];
 const keys = ["states","type","colors","space","icons"];
+// Change one role and check every rendered use, including inherited SVG colors,
+// focus outlines, selection markers and field borders. Leave the page unchanged.
+function probeAccent() {
+  const root = document.documentElement;
+  const elements = [...document.querySelectorAll("aside, aside *, main, main *")];
+  const snapshot = () => elements.map(element => {
+    const css = getComputedStyle(element);
+    const {x,y,width,height} = element.getBoundingClientRect();
+    return [x,y,width,height,css.color,css.backgroundColor,css.outlineColor,css.boxShadow,css.stroke];
+  });
+  const before = snapshot();
+  const replacement = "rgb(123, 45, 167)";
+  root.style.setProperty("--accent",replacement);
+  try {
+    return {before,after:snapshot(),replacement};
+  } finally {
+    root.style.removeProperty("--accent");
+  }
+}
+
 async function check(origin,width,height) {
   const page = await browser.newPage({viewport:{width,height},colorScheme:"light",
     reducedMotion:width===980?"reduce":"no-preference"});
@@ -67,17 +87,20 @@ async function check(origin,width,height) {
           overflow:[document.documentElement,article,...elements].filter(e=>e.scrollWidth>e.clientWidth+1)
             .map(e=>e.tagName),
           count:document.querySelectorAll("tbody tr,dt,li").length,
-          boxes:elements.map(e=>{
-            const {x,y,width,height} = e.getBoundingClientRect();
-            return [x,y,width,height];
-          }),
         };
       });
       assert.equal(metrics.bg,theme==="light"?"rgb(255, 255, 255)":"rgb(25, 26, 29)");
       assert.equal(metrics.count,[8,7,13,9,12][i]);
       assert.deepEqual(metrics.overflow,[]);
-      if (frames.has(i)) assert.deepEqual(metrics.boxes,frames.get(i));
-      frames.set(i,metrics.boxes);
+      const {before,after,replacement} = await page.evaluate(probeAccent);
+      const boxes = before.map(row=>row.slice(0,4));
+      if (frames.has(i)) assert.deepEqual(boxes,frames.get(i));
+      frames.set(i,boxes);
+      const accent = theme==="light" ? "rgb(5, 110, 169)" : "rgb(100, 199, 255)";
+      const expected = before.map(row=>row.map(value=>
+        typeof value==="string" ? value.replaceAll(accent,replacement) : value));
+      assert.notDeepEqual(expected,before);
+      assert.deepEqual(after,expected,sections[i]+" / "+theme+" / --accent");
       if (i===0) {
         const rows = await page.locator("tbody tr").evaluateAll(els=>els.map(e=>e.dataset.state));
         assert.deepEqual(rows,["normal","hover","pressed","selected","disabled","focus","loading","error"]);
@@ -100,7 +123,7 @@ async function check(origin,width,height) {
     }
   }
   assert.deepEqual(errors,[]);
-  console.log(width,height,"5 sections × 2 themes OK");
+  console.log(width,height,"5 sections × 2 themes, geometry and --accent OK");
   await page.close();
 }
 

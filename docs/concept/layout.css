@@ -7,15 +7,15 @@
 @import "./foundations.css";
 
 :root {
-  --sidebar:264px;
-  --margin:var(--space-8);
+  --sidebar:var(--sidebar-width);
+  --margin:var(--page-inset);
   --document-block:var(--space-8);
   --dot:12px;
   --stroke:2px;
   --axis:calc((var(--dot) - var(--stroke)) / 2);
   --indent:calc(var(--dot) + var(--space-4));
   --arm:calc(var(--indent) - var(--axis));
-  --inspector:min(400px,45vw);
+  --inspector:var(--inspector-width);
   --visible:calc(100vw - var(--sidebar) - var(--margin) - var(--inspector));
 }
 * { box-sizing:border-box; margin:0; padding:0 }
@@ -32,27 +32,24 @@ aside { min-height:0; padding:0 var(--space-5); display:flex; flex-direction:col
     aside { background:color-mix(in srgb,var(--side) var(--panel-opacity),transparent); backdrop-filter:blur(20px) }
   }
 }
-@media (prefers-color-scheme:dark) {
-  :root { --panel-opacity:90% }
-}
 @media (prefers-contrast:more) {
   aside { background:var(--side); backdrop-filter:none; border-color:var(--control) }
 }
 aside div, header, header .column, button, .field, .file, .switch { display:flex; align-items:center; gap:var(--space-2) }
-.project { height:52px; font:var(--type-action) }
+.project { height:var(--toolbar-height); font:var(--type-action) }
 .project svg:first-child { color:var(--blue) }
 .project svg:not(:first-child):last-child, .file small, .field small, main header small { margin-left:auto }
-.search { background:var(--paper); color:var(--muted); box-shadow:inset 0 0 0 1px var(--control); height:36px; border-radius:var(--radius-control); padding:0 var(--space-3) }
+.search { background:var(--paper); color:var(--muted); box-shadow:inset 0 0 0 1px var(--control); height:var(--control-height); border-radius:var(--radius-control); padding:0 var(--space-3) }
 .catalog { display:flex; flex-direction:column; min-height:0; padding-top:var(--space-6); gap:var(--space-2) }
 .catalog small { font-weight:600 }
 nav { overflow:auto }
 nav div { text-wrap:balance; overflow-wrap:anywhere; min-height:48px; padding:var(--space-2); border-radius:var(--radius-control) }
 nav div:has(svg) { display:grid; grid-template-columns:var(--icon-size) 1fr; align-content:center; align-items:start }
 [aria-current], [aria-pressed=true], .highlight, .branch:hover { background:var(--active); color:var(--blue) }
-.open { margin-top:auto; height:72px; border-top:var(--divider); color:var(--blue) }
-main { min-height:0; display:grid; grid-template-rows:52px 1fr 72px }
-.column { margin-left:var(--margin); width:min(720px,100% - 2 * var(--margin)) }
-header { height:52px; border-bottom:var(--divider) }
+.open { margin-top:auto; height:var(--footer-height); border-top:var(--divider); color:var(--blue) }
+main { min-height:0; display:grid; grid-template-rows:var(--toolbar-height) 1fr var(--footer-height) }
+.column { margin-left:var(--margin); width:min(var(--document-width),100% - 2 * var(--margin)) }
+header { height:var(--toolbar-height); border-bottom:var(--divider) }
 header .column { gap:var(--space-5) }
 .switch { background:var(--side); padding:calc(var(--space-1) - 1px); border-radius:var(--radius-control); gap:0; font:var(--type-panel) }
 .switch > * { width:80px; padding:var(--space-1); text-align:center }
@@ -70,7 +67,7 @@ p { color:var(--muted); text-wrap:pretty }
 .first:after, .question:after { content:""; position:absolute; left:var(--axis); width:var(--stroke); background:var(--edge); top:12px; height:48px }
 .question:before { background:var(--paper); box-shadow:inset 0 0 0 2px var(--blue) }
 .question:after { top:60px; height:44px }
-#toggle { margin-left:var(--indent); height:36px; padding:0 var(--space-3); border-radius:var(--radius-control) }
+#toggle { margin-left:var(--indent); height:var(--control-height); padding:0 var(--space-3); border-radius:var(--radius-control) }
 #toggle[aria-expanded=false] { background:var(--blue); color:var(--paper) }
 #toggle[aria-expanded=true] { padding:0 }
 #toggle[aria-expanded=true] svg { rotate:180deg }
@@ -84,12 +81,12 @@ p { color:var(--muted); text-wrap:pretty }
 .ending { display:grid; gap:var(--space-1) }
 .ending small { margin-left:var(--indent) }
 footer { display:flex; align-items:center }
-.field { height:44px; border:1px solid var(--control); padding:0 var(--space-4); color:var(--muted); border-radius:var(--radius-field); background:var(--side) }
+.field { height:var(--question-height); border:1px solid var(--control); padding:0 var(--space-4); color:var(--muted); border-radius:var(--radius-field); background:var(--side) }
 dialog { margin-left:auto; width:var(--inspector); height:100vh; max-height:none; border:0; border-left:var(--divider); background:var(--paper); color:var(--ink); box-shadow:var(--inspector-shadow) }
 dialog::backdrop { background:rgb(0 0 0 / 8%) }
 dialog header { padding:0 var(--space-5); justify-content:space-between }
 dialog button { border-radius:var(--radius-control); width:32px; height:32px; justify-content:center; font-size:24px }
-.details { display:grid; align-content:start; grid-template-columns:minmax(0,1fr); gap:var(--space-6); padding:var(--space-5); height:calc(100% - 52px); overflow:auto }
+.details { display:grid; align-content:start; grid-template-columns:minmax(0,1fr); gap:var(--space-6); padding:var(--space-5); height:calc(100% - var(--toolbar-height)); overflow:auto }
 h2 { font:var(--type-section) }
 h3 { font:var(--type-action) }
 .summary { display:grid; gap:var(--space-2) }

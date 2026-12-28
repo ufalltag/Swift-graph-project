@@ -1,0 +1,14 @@
+/*
+  index.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+@import "./base.css";
+@import "./roles.css";
+@import "./components.css";
+
+:root {
+  color-scheme: light dark;
+  font: var(--type-body);
+}

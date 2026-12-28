@@ -1,0 +1,39 @@
+/*
+  roles.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+:root {
+  --paper: light-dark(var(--neutral-0), var(--neutral-950));
+  --side: light-dark(var(--neutral-50), var(--neutral-900));
+  --ink: light-dark(var(--neutral-925), var(--neutral-25));
+  --muted: light-dark(var(--neutral-600), var(--neutral-300));
+  --accent: light-dark(var(--sky-700), var(--sky-300));
+  --active: light-dark(var(--sky-50), var(--sky-950));
+  --rule: light-dark(var(--neutral-100), var(--neutral-800));
+  --node: light-dark(var(--sky-600), var(--sky-250));
+  --control: light-dark(var(--neutral-500), var(--neutral-400));
+  --warning: light-dark(var(--amber-800), var(--amber-300));
+  --error: light-dark(var(--red-700), var(--red-300));
+  --focus: var(--accent);
+  --edge: var(--node);
+  --type-title: var(--font-28);
+  --type-section: var(--font-20);
+  --type-action: var(--font-17);
+  --type-body: var(--font-16);
+  --type-panel: var(--font-14);
+  --type-caption: var(--font-13);
+  --type-swift: var(--mono-13);
+  --shadow-color: light-dark(var(--black-08), var(--black-24));
+  --hairline: var(--line-1);
+  --focus-width: var(--line-2);
+  --selection-width: var(--line-3);
+  --control-height: var(--size-36);
+  --control-inset: var(--space-3);
+  --content-gap: var(--space-2);
+  --group-gap: var(--space-4);
+  --panel-inset: var(--space-5);
+  --section-gap: var(--space-6);
+  --page-inset: var(--space-8);
+}

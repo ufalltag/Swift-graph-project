@@ -1,0 +1,64 @@
+/*
+  base.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --neutral-0: #fff;
+  --neutral-950: #191a1d;
+  --neutral-50: #f5f6f8;
+  --neutral-900: #202226;
+  --neutral-925: #1d1d1f;
+  --neutral-25: #f5f5f7;
+  --neutral-600: #62666d;
+  --neutral-300: #a9afb9;
+  --sky-700: #056ea9;
+  --sky-300: #64c7ff;
+  --sky-50: #e4f3ff;
+  --sky-950: #193c54;
+  --neutral-100: #e5e7eb;
+  --neutral-800: #34373d;
+  --sky-600: #1287bf;
+  --sky-250: #70cfff;
+  --neutral-500: #7c848e;
+  --neutral-400: #8893a1;
+  --amber-800: #895000;
+  --amber-300: #ffcc74;
+  --red-700: #ac2836;
+  --red-300: #ff929c;
+  --font-28: 600 28px/36px system-ui;
+  --font-20: 600 20px/28px system-ui;
+  --font-17: 600 17px/24px system-ui;
+  --font-16: 400 16px/24px system-ui;
+  --font-14: 500 14px/20px system-ui;
+  --font-13: 400 13px/18px system-ui;
+  --mono-13: 13px/20px ui-monospace,monospace;
+  --black-08: rgb(0 0 0 / 8%);
+  --black-24: rgb(0 0 0 / 24%);
+  --round-6: 6px;
+  --round-8: 8px;
+  --round-12: 12px;
+  --size-20: 20px;
+  --size-36: 36px;
+  --size-44: 44px;
+  --size-52: 52px;
+  --size-72: 72px;
+  --size-220: 220px;
+  --size-264: 264px;
+  --size-340: 340px;
+  --size-400: 400px;
+  --size-720: 720px;
+  --line-1: 1px;
+  --line-2: 2px;
+  --line-3: 3px;
+}

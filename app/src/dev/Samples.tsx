@@ -8,7 +8,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import "../../../docs/concept/foundations.css";
+import "../design-system/tokens/index.css";
 import "../../../docs/concept/icons.js";
 import styles from "./Samples.module.css";
 
@@ -74,7 +74,7 @@ function Typography() {
 }
 
 const colors = {
-  paper:"Документ", side:"Панель", ink:"Текст", muted:"Подпись", blue:"Действие",
+  paper:"Документ", side:"Панель", ink:"Текст", muted:"Подпись", accent:"Действие",
   active:"Выделение", control:"Контур", rule:"Разделитель", focus:"Фокус",
   node:"Узел", edge:"Связь", warning:"Предупреждение", error:"Ошибка",
 };
