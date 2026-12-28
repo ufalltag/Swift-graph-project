@@ -1,0 +1,139 @@
+/*
+  Controls.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+.button, .field, .toggle, .row, .menu button {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: var(--control-height);
+  font: var(--type-panel);
+  color: var(--ink);
+  border: none;
+  border-radius: var(--radius-control);
+  padding: 0 var(--control-inset);
+  background: transparent;
+}
+
+.button, .toggle, .row, .menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--content-gap);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.button:focus-visible, .field:focus-visible, .toggle input:focus-visible,
+.row:has(:focus-visible), .menu button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-width);
+}
+
+.button {
+  color: var(--button-color);
+  background: var(--button-background);
+}
+.button:hover, .menu button:hover, .row:hover {
+  background: var(--button-hover);
+  text-decoration: underline;
+}
+.button[aria-pressed=true], .button[aria-expanded=true],
+.menu button[aria-checked=true], .row:has(:checked) {
+  color: var(--accent);
+  background: var(--active);
+  box-shadow: var(--selection-marker);
+}
+.button:active { box-shadow: inset 0 0 0 var(--focus-width) currentColor }
+.button[aria-pressed=true]:active {
+  box-shadow: var(--selection-marker), inset 0 0 0 var(--focus-width) currentColor;
+}
+.button:disabled, .field:disabled {
+  outline: var(--hairline) dashed var(--control);
+  outline-offset: calc(-1 * var(--hairline));
+  background: var(--side);
+  box-shadow: none;
+  color: var(--muted);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+.button[aria-busy=true] { color: var(--muted); cursor: progress }
+
+.field {
+  background: var(--paper);
+  box-shadow: inset 0 0 0 var(--hairline) var(--search-border);
+}
+.field::placeholder { color: var(--muted); opacity: 1 }
+.field:enabled:hover { box-shadow: inset 0 0 0 var(--hairline) var(--search-hover-border) }
+.field[aria-invalid=true] { box-shadow: inset 0 0 0 var(--hairline) var(--error) }
+
+.toggle { padding: 0 }
+.toggle input {
+  appearance: none;
+  cursor: inherit;
+  border-radius: var(--icon-size);
+  width: var(--control-height);
+  height: var(--icon-size);
+  background: var(--control);
+  padding: var(--focus-width);
+  display: flex;
+}
+.toggle input::before {
+  content: "";
+  background: var(--paper);
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+.toggle input:checked { background: var(--accent); justify-content: flex-end }
+.toggle:hover { text-decoration: underline }
+.toggle:has(:disabled) { color: var(--muted); cursor: not-allowed }
+
+.list { display: grid; gap: var(--space-1) }
+.row { min-block-size: var(--scenario-row-min-height) }
+.row input {
+  appearance: none;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  border: var(--hairline) solid var(--control);
+  border-radius: 50%;
+  cursor: inherit;
+}
+.row input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 var(--selection-width) var(--paper);
+}
+@media (forced-colors: active) {
+  .row input, .toggle input { appearance: auto }
+  .toggle input::before { content: none }
+}
+.row input:focus-visible { outline: none }
+.row span { flex: 1; overflow: hidden; text-overflow: ellipsis }
+
+.anchor { position: relative; flex: none }
+.menu, .tip {
+  position: absolute;
+  z-index: 1;
+  background: var(--paper);
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--radius-control);
+  padding: var(--content-gap);
+  inline-size: max-content;
+}
+.menu { inset-inline-end: 0; top: calc(100% + var(--space-1)) }
+.menu button { width: 100% }
+.menu button[aria-checked=true]::after { content: "✓"; margin-inline-start: auto }
+.tip {
+  bottom: 100%;
+  inset-inline-start: 0;
+  max-width: var(--sidebar-width);
+  font: var(--type-caption);
+}
+
+.progress {
+  display: block;
+  width: 100%;
+  height: var(--content-gap);
+  accent-color: var(--accent);
+}

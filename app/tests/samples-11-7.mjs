@@ -4,6 +4,7 @@
 //
 //  Created by Fayrushin Tagir on 2026-12-28.
 //
+import { checkControls } from "./controls-12-4.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,8 +23,8 @@ for (const file of readdirSync(dist,{recursive:true,withFileTypes:true})) {
 
 const browser = await chromium.launch({channel:"chrome",headless:false});
 const settings = {host:"127.0.0.1",port:0,strictPort:false};
-const sections = ["Состояния","Типографика","Цвета","Интервалы","Иконки","Компоновка"];
-const keys = ["states","type","colors","space","icons","layout"];
+const sections = ["Состояния","Типографика","Цвета","Интервалы","Иконки","Компоновка","Управление"];
+const keys = ["states","type","colors","space","icons","layout","controls"];
 // Change one role and check every rendered use, including inherited SVG colors,
 // focus outlines, selection markers and field borders. Leave the page unchanged.
 function probeAccent() {
@@ -154,11 +155,11 @@ async function check(origin,width,height) {
           bg:getComputedStyle(document.querySelector("aside").parentElement).backgroundColor,
           overflow:[document.documentElement,article,...elements].filter(e=>e.scrollWidth>e.clientWidth+1)
             .map(e=>e.tagName),
-          count:document.querySelectorAll("tbody tr,dt,li,h3").length,
+          count:document.querySelectorAll("tbody tr,dt,li,h3,input[type=radio]").length,
         };
       });
       assert.equal(metrics.bg,theme==="light"?"rgb(255, 255, 255)":"rgb(25, 26, 29)");
-      assert.equal(metrics.count,[8,7,13,9,12,6][i]);
+      assert.equal(metrics.count,[8,7,13,9,12,6,4][i]);
       assert.deepEqual(metrics.overflow,[]);
       const {before,after,replacement} = await page.evaluate(probeAccent);
       const boxes = before.map(row=>row.slice(0,4));
@@ -187,12 +188,17 @@ async function check(origin,width,height) {
         [4,8,12,16,20,24,32,40,48]);
       if (i===2) assert.equal(await page.locator("dd code").first().innerText(),theme==="light"?"#FFFFFF":"#191A1D");
       if (i===4) assert.ok(await page.locator("li svg").evaluateAll(els=>els.every(e=>e.getBBox().width>0)));
-      if (width===1440 || i===0 || i===5) await page.screenshot({path:fileURLToPath(new URL(width+"-"+theme+"-"+keys[i]+".png",out))});
+      if (width===1440 || i===0 || i>=5) await page.screenshot({path:fileURLToPath(new URL(width+"-"+theme+"-"+keys[i]+".png",out))});
       if (i===5) await checkLayout(page);
+      if (i===6) {
+        await checkControls(page);
+        await nav.first().click();
+        await nav.nth(i).click();
+      }
     }
   }
   assert.deepEqual(errors,[]);
-  console.log(width,height,"6 sections × 2 themes, geometry and --accent OK");
+  console.log(width,height,"7 sections × 2 themes, geometry and --accent OK");
   await page.close();
 }
 

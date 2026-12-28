@@ -14,7 +14,7 @@
   color:var(--ink);
   --column:min(var(--document-width),100% - 2 * var(--page-inset));
 }
-.shell button { border:0; background:none; color:inherit; font:var(--type-panel); cursor:pointer }
+.shell :is(nav, header) button { border:0; background:none; color:inherit; font:var(--type-panel); cursor:pointer }
 :where(.shell) :focus-visible, .states [data-state=focus] td > span {
   outline:var(--focus-ring); outline-offset:var(--focus-width);
 }
@@ -38,7 +38,7 @@
 .shell aside small { margin-top:auto }
 .shell nav button { width:100%; min-height:var(--scenario-row-min-height); border-radius:var(--radius-control); padding:var(--space-2) }
 .shell nav button:hover { background:var(--paper) }
-.shell nav button[aria-current], .shell .sample[aria-pressed=true], .states [data-state=selected] .sample {
+.shell nav button[aria-current], .states [data-state=selected] .sample {
   box-shadow:var(--selection-marker); background:var(--active); color:var(--accent);
 }
 .shell main { display:grid; grid-template-rows:var(--toolbar-height) minmax(0,1fr); min-height:0 }
@@ -65,9 +65,9 @@
 }
 .shell .sample { width:152px; flex:none; color:var(--button-color); background:var(--button-background) }
 .field { box-shadow:inset 0 0 0 var(--hairline) var(--search-border) }
-.shell button.sample:hover, [data-state=hover] .sample { background:var(--button-hover); text-decoration:underline }
+[data-state=hover] .sample { background:var(--button-hover); text-decoration:underline }
 [data-state=hover] .field { box-shadow:inset 0 0 0 var(--hairline) var(--search-hover-border) }
-.shell button.sample:active, [data-state=pressed] td > span { box-shadow:inset 0 0 0 2px var(--accent) }
+[data-state=pressed] td > span { box-shadow:inset 0 0 0 2px var(--accent) }
 .field mark { background:var(--active); color:var(--ink); text-decoration:underline }
 .states [data-state=disabled] td > span {
   outline:var(--hairline) dashed var(--control); outline-offset:calc(-1 * var(--hairline)); box-shadow:none; color:var(--muted); background:var(--side);
@@ -111,3 +111,11 @@
   cursor: pointer;
   accent-color: var(--accent);
 }
+
+.tryButton { width: 152px; flex: none }
+.filters input[type=search], .feedback { flex: 1 }
+.results {
+  min-block-size: calc(4 * var(--scenario-row-min-height) + 3 * var(--space-1));
+}
+.results svg { color: var(--accent) }
+.results p { color: var(--muted); font: var(--type-panel) }

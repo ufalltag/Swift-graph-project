@@ -6,8 +6,9 @@
 //
 /// <reference types="vite/client" />
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Button, ChoiceList, Menu, Progress, Switch, TextField, Tooltip } from "../design-system/controls";
 import { Divider, Inline, Pane, ScrollArea, Section, Stack } from "../design-system/layout";
 import "../design-system/tokens/index.css";
 import "../../../docs/concept/icons.js";
@@ -34,9 +35,9 @@ function States() {
   const [selected, setSelected] = useState(false);
   return <>
     <div className={styles.try}>
-      <button className={styles.sample} aria-pressed={selected} onClick={() => setSelected(!selected)}>
+      <Button className={styles.tryButton} aria-pressed={selected} onClick={() => setSelected(!selected)}>
         <Icon name="inspector" />Инспектор
-      </button>
+      </Button>
       <span>Переключите выбор щелчком или клавишей пробела.</span>
     </div>
     <table className={styles.states}>
@@ -151,10 +152,68 @@ function Layout() {
   </Pane>;
 }
 
+const scenarios = [
+  { id: "open", label: "Открытие статьи", saved: true, detail: "Ссылка открывает статью в текущей вкладке." },
+  { id: "search", label: "Поиск по заголовку", saved: false, detail: "Поиск выводит подходящие заголовки статей." },
+  { id: "save", label: "Добавление в избранное", saved: true, detail: "Статья появляется в списке избранного." },
+  { id: "history", label: "Просмотр истории", saved: false, detail: "История показывает недавно открытые статьи." },
+];
+
+function Controls() {
+  const [query, setQuery] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [order, setOrder] = useState("original");
+  const [selection, setSelection] = useState(scenarios[0].id);
+  const [progress, setProgress] = useState(0);
+  const busy = progress > 0 && progress < 100;
+  const matches = scenarios.filter(item => (!saved || item.saved) &&
+    item.label.toLowerCase().includes(query.trim().toLowerCase()));
+  if (order === "name") matches.sort((a,b) => a.label.localeCompare(b.label,"ru"));
+  const current = matches.find(item => item.id === selection) ?? matches[0];
+
+  // Simulate a local read. Changing the selection cancels the demonstration.
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setInterval(() => setProgress(n => Math.min(100,n+10)), 180);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+
+  return <Stack>
+    <Inline gap="group" className={styles.filters}>
+      <TextField type="search" label="Поиск сценариев" placeholder="Поиск сценариев"
+        value={query} onChange={event => { setQuery(event.target.value); setProgress(0); }}/>
+      <Switch label="Только избранные" checked={saved}
+        onChange={event => { setSaved(event.target.checked); setProgress(0); }}/>
+      <Menu label="Порядок" options={[{id:"original",label:"Исходный"},{id:"name",label:"По названию"}]}
+        value={order} onChange={id => { setOrder(id); setProgress(0); }}/>
+    </Inline>
+    <Divider/>
+    <div className={styles.results}>
+      {current ? <ChoiceList label="Учебные сценарии" value={current.id}
+        options={matches.map(item => ({...item, icon:item.saved && <Icon name="mark"/>}))}
+        onChange={id => { setSelection(id); setProgress(0); }}/>
+        : <p role="status">Ничего не найдено. Измените запрос или фильтр.</p>}
+    </div>
+    <Divider/>
+    <Inline gap="group">
+      <Tooltip text="Показать описание без обращения к проекту">{id =>
+        <Button aria-describedby={id} disabled={!current} busy={busy} onClick={() => setProgress(10)}>
+          <Icon name="book"/>Открыть
+        </Button>}
+      </Tooltip>
+      <Stack gap="content" className={styles.feedback}>
+        <small role="status">{busy ? "Открываем сценарий…" : progress === 100 ? current?.detail :
+          current ? "Выберите учебный сценарий и нажмите «Открыть»." : "Нет сценария для открытия."}</small>
+        <Progress label="Открытие сценария" value={progress}/>
+      </Stack>
+    </Inline>
+  </Stack>;
+}
+
 const sections = [
   ["Состояния", "inspector", States], ["Типографика", "page", Typography],
   ["Цвета", "mark", Colors], ["Интервалы", "sidebar", Spacing], ["Иконки", "gear", Symbols],
-  ["Компоновка", "book", Layout],
+  ["Компоновка", "book", Layout], ["Управление", "find", Controls],
 ] as const;
 
 function Samples() {
