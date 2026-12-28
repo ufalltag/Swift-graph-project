@@ -4,6 +4,7 @@
 //
 //  Created by Fayrushin Tagir on 2026-12-28.
 //
+import { contrast } from './contrast-ratio.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,17 +14,6 @@ const root = new URL('../../', import.meta.url);
 const out = new URL('DerivedData/contrast-11.4/', root);
 mkdirSync(out, { recursive:true });
 
-function luminance(hex) {
-  const [r,g,b] = hex.slice(1).match(/../g).map(pair => {
-    const s = parseInt(pair,16) / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126*r + 0.7152*g + 0.0722*b;
-}
-function contrast(a,b) {
-  const x = luminance(a), y = luminance(b);
-  return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);
-}
 assert.equal(contrast('#ffffff','#000000'),21);
 
 // Resolve light-dark() and composite the sidebar over the document in sRGB.

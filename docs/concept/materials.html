@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+  materials.html
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+-->
+<html lang="ru">
+<meta charset="utf-8">
+<title>Swift Graph · Иконки и материалы</title>
+<link rel="stylesheet" href="layout.css">
+<style>
+body { background:var(--underlay,var(--paper)) }
+main { background:var(--paper); grid-template-rows:52px minmax(0,1fr) }
+header .column { justify-content:space-between }
+header strong { font:var(--type-panel) }
+ul { list-style:none; display:grid; grid-template-columns:repeat(4,1fr); gap:var(--space-5) var(--space-3) }
+li { display:flex; align-items:center; gap:var(--space-2); font:var(--type-panel) }
+li svg { color:var(--blue) }
+article section { display:grid; gap:var(--space-4) }
+.actions { display:flex; gap:var(--space-3); align-items:center }
+.actions button { padding:0 var(--space-3); height:36px; border-radius:var(--radius-control) }
+.actions button:enabled:hover { background:var(--active) }
+.actions button:disabled { outline:1px dashed var(--control); outline-offset:-1px }
+output { color:var(--muted); font:var(--type-caption) }
+.sample { border-top:var(--divider); padding-top:var(--space-5) }
+</style>
+<body>
+<script src="icons.js"></script>
+<aside>
+  <div class="project"><svg aria-hidden="true"><use href="#book"/></svg>Библиотека</div>
+  <div class="search"><svg aria-hidden="true"><use href="#find"/></svg>Поиск</div>
+  <section class="catalog">
+    <small>Сценарии</small>
+    <nav>
+      <div aria-current="page"><svg aria-hidden="true"><use href="#mark"/></svg>Добавление в избранное</div>
+      <div><svg aria-hidden="true"><use href="#find"/></svg>Поиск статьи</div>
+      <div><svg aria-hidden="true"><use href="#page"/></svg>Открытие статьи</div>
+    </nav>
+  </section>
+  <div class="open"><svg aria-hidden="true"><use href="#folder"/></svg>Открыть проект…</div>
+</aside>
+<main>
+  <header><div class="column"><strong>Проверка оформления</strong><small id="material"></small></div></header>
+  <div class="scroll">
+    <article class="column">
+      <section>
+        <h1>Иконки и материалы</h1>
+        <ul></ul>
+      </section>
+      <section class="sample">
+        <h2>Кнопки панели</h2>
+        <div class="actions">
+          <button aria-pressed="true"><svg aria-hidden="true"><use href="#sidebar"/></svg>Сценарии</button>
+          <button aria-pressed="false"><svg aria-hidden="true"><use href="#inspector"/></svg>Инспектор</button>
+          <button disabled aria-describedby="reason"><svg aria-hidden="true"><use href="#code"/></svg>Код</button>
+        </div>
+        <output></output>
+        <small id="reason">Код недоступен, пока не выбран шаг.</small>
+      </section>
+    </article>
+  </div>
+</main>
+<script>
+const names = {
+  book:'Проект',folder:'Папка',find:'Поиск',mark:'Избранное',
+  sidebar:'Сценарии',inspector:'Инспектор',page:'Файл',code:'Код',
+  gear:'Настройки',chevron:'Раскрытие',warning:'Предупреждение',error:'Ошибка'
+};
+for (const [id,label] of Object.entries(names)) {
+  const item = document.createElement('li');
+  item.innerHTML = '<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
+  item.append(label);
+  document.querySelector('ul').append(item);
+}
+const panel = document.querySelector('aside');
+function describePanel() {
+  const solid = getComputedStyle(panel).backdropFilter === 'none';
+  document.querySelector('#material').textContent = solid ? 'Непрозрачная панель' : 'Полупрозрачная панель';
+}
+describePanel();
+for (const feature of ['prefers-reduced-transparency: reduce','prefers-contrast: more']) {
+  matchMedia('('+feature+')').addEventListener('change',describePanel);
+}
+const buttons = document.querySelectorAll('button:enabled');
+function describeSelection() {
+  const active = [...buttons].filter(b => b.getAttribute('aria-pressed') === 'true');
+  document.querySelector('output').textContent = active.length
+    ? (active.length === 1 ? 'В образце выбрана кнопка «' : 'В образце выбраны кнопки «')+active.map(b => b.textContent).join('» и «')+'»'
+    : 'В образце нет выбранных панелей';
+}
+for (const button of buttons) button.onclick = () => {
+  button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed') !== 'true'));
+  describeSelection();
+};
+describeSelection();
+</script>
+</body></html>
