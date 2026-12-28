@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  typography.html
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+-->
+<html lang="ru">
+<meta charset="utf-8">
+<title>Swift Graph · Типографика</title>
+<link rel="stylesheet" href="layout.css">
+<style>
+main { grid-template-rows:52px minmax(0,1fr) }
+header .column { justify-content:space-between }
+main header small { margin-left:0 }
+article { grid-template-columns:minmax(0,1fr) }
+article p { text-wrap:balance }
+article section { display:grid; gap:var(--space-2); grid-template-columns:minmax(0,1fr) }
+.catalog { padding-top:var(--space-3) }
+.signature { padding-top:var(--space-2) }
+.signature summary { min-height:32px }
+.signature summary code { color:var(--ink) }
+.signature summary:hover span { text-decoration:underline }
+</style>
+<body>
+<aside>
+  <div class="project">Wikipedia</div>
+  <section class="catalog">
+    <small>Действия</small>
+    <nav>
+      <div>Выбор статьи из результатов поиска</div>
+      <div>Открытие выбранной статьи</div>
+      <div aria-current="step">Проверка ссылки и подготовка открытия</div>
+      <div>Подготовка показа статьи</div>
+    </nav>
+  </section>
+</aside>
+<main>
+  <header><div class="column">
+    <small>Проверка типографики</small>
+    <div class="counter" role="group" aria-label="Пример счётчика">
+      <span>Число переходов</span>
+      <button aria-label="Уменьшить">−</button>
+      <output aria-label="Число переходов">40</output>
+      <button aria-label="Увеличить">+</button>
+    </div>
+  </div></header>
+  <div class="scroll">
+    <article class="column">
+      <section>
+        <h1>Выбор статьи из результатов поиска</h1>
+        <p>Если не выполнено хотя бы одно из условий для специальной обработки результата поиска</p>
+      </section>
+      <section>
+        <h2>Проверка ссылки и подготовка открытия</h2>
+        <small>ArticleCoordinator.swift · Строка 173</small>
+        <details class="signature">
+          <summary><code></code><span>Показать полностью</span></summary>
+          <code tabindex="0"></code>
+        </details>
+      </section>
+      <section>
+        <h3>Подготовка показа статьи</h3>
+        <p>Если ссылка ведёт на статью и экран статьи создан</p>
+      </section>
+    </article>
+  </div>
+</main>
+<script>
+const signature = 'ArticleCoordinator.init(navigationController:articleURL:dataStore:theme:needsAnimation:source:isRestoringState:previousPageViewObjectID:tabConfig:needsFocusOnSearch:revisionID:semanticSearchPassages:semanticSearchID:semanticSearchInstrumentation:needsSemanticSearchFeedback:)';
+const details = document.querySelector('details');
+const short = details.querySelector('summary code');
+short.textContent = signature.split('(')[0] + '(…)';
+const full = details.querySelector(':scope > code');
+for (const part of signature.split(/(?<=\(|:)(?!\))/)) {
+  if (full.childNodes.length) full.append(document.createElement('wbr'));
+  full.append(part);
+}
+details.ontoggle = () => {
+  details.querySelector('span').textContent = details.open ? 'Свернуть' : 'Показать полностью';
+};
+const output = document.querySelector('output');
+const format = new Intl.NumberFormat('ru-RU', {useGrouping:'always'});
+let count = 40;
+const buttons = document.querySelectorAll('.counter button');
+function adjust(delta) {
+  count = Math.max(0,Math.min(9999999,count + delta));
+  output.value = format.format(count);
+  buttons[0].disabled = count === 0;
+  buttons[1].disabled = count === 9999999;
+}
+buttons[0].onclick = () => adjust(-1);
+buttons[1].onclick = () => adjust(1);
+</script>
+</body></html>
