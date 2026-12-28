@@ -1,0 +1,54 @@
+/*
+  Layout.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+.stack, .inline, .pane, .section, .scroll {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.stack, .pane, .section {
+  display: flex;
+  flex-direction: column;
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+}
+
+:is(.stack, .inline, .pane, .section)[data-gap="content"] { gap: var(--content-gap) }
+:is(.stack, .inline, .pane, .section)[data-gap="group"] { gap: var(--group-gap) }
+:is(.stack, .inline, .pane, .section)[data-gap="section"] { gap: var(--section-gap) }
+
+.pane { padding: var(--panel-inset) }
+.pane .pane { padding: 0 }
+
+/* Also covers a child component that returns null. */
+.section:empty { display: none }
+
+.scroll {
+  flex: 1 1 0%;
+  overflow: auto;
+  overscroll-behavior: none;
+  overflow-wrap: anywhere;
+}
+
+.scroll:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.divider {
+  flex: none;
+  align-self: stretch;
+  border-block-start: var(--divider);
+}
+
+.divider[aria-orientation="vertical"] {
+  border-block-start: 0;
+  border-inline-start: var(--divider);
+}

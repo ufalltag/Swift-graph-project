@@ -8,6 +8,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Divider, Inline, Pane, ScrollArea, Section, Stack } from "../design-system/layout";
 import "../design-system/tokens/index.css";
 import "../../../docs/concept/icons.js";
 import styles from "./Samples.module.css";
@@ -114,15 +115,52 @@ function Symbols() {
     <li key={id}><Icon name={id as IconName}/>{label}<small>{id}</small></li>)}</ul>;
 }
 
+const containers = [
+  ["Pane", "Панель задаёт поля по краям. Вложенная панель сохраняет ту же линию текста, даже если между ними есть область прокрутки."],
+  ["Stack", "Располагает группы сверху вниз. Расстояние между соседями задаёт их общий родитель. Перед первой группой и после последней зазора нет."],
+  ["Inline", "Выстраивает элементы в строку и выравнивает их по центру. В заголовке панели так расположены значок, название и переключатель."],
+  ["Section", "Объединяет заголовок и текст. Включите пояснение, затем выключите его. Пустая секция исчезнет вместе со своим интервалом."],
+  ["ScrollArea", "Прокручивает только содержимое между линиями. Переведите сюда фокус клавишей Tab. Клавиши Home и End перемещают к началу и концу текста."],
+  ["Divider", "Отделяет соседние области одной линией. В панели горизонтальные линии ограничивают текст сверху и снизу, а вертикальная разделяет элементы заголовка."],
+];
+
+function Layout() {
+  const [showNote, setShowNote] = useState(false);
+  return <Pane className={styles.demo}>
+    <Inline gap="group">
+      <Inline><Icon name="book"/><h2>Контейнеры</h2></Inline>
+      <Divider orientation="vertical"/>
+      <label><input type="checkbox" checked={showNote} onChange={event => setShowNote(event.target.checked)}/>
+        Показать пояснение</label>
+    </Inline>
+    <Section>{showNote && <p>Поля задаёт внешняя панель. Сравните левый край заголовка и текста.</p>}</Section>
+    <Divider/>
+    <ScrollArea aria-label="Описание контейнеров">
+      <Pane>
+        <Stack gap="section">
+          {containers.map(([title, description]) =>
+            <Section key={title}>
+              <h3>{title}</h3>
+              <p>{description}</p>
+            </Section>)}
+        </Stack>
+      </Pane>
+    </ScrollArea>
+    <Divider/>
+    <small>Прокрутите текст между линиями. Заголовок и эта подсказка останутся на месте.</small>
+  </Pane>;
+}
+
 const sections = [
   ["Состояния", "inspector", States], ["Типографика", "page", Typography],
   ["Цвета", "mark", Colors], ["Интервалы", "sidebar", Spacing], ["Иконки", "gear", Symbols],
+  ["Компоновка", "book", Layout],
 ] as const;
 
 function Samples() {
   const [index, setIndex] = useState(0);
   const [theme, setTheme] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const [title,,Section] = sections[index];
+  const [title,,Sample] = sections[index];
   return <div className={styles.shell} style={{colorScheme:theme}}>
     <aside>
       <strong><Icon name="book"/>Swift Graph</strong>
@@ -146,7 +184,7 @@ function Samples() {
       </div></header>
       <article key={title} aria-label={title} tabIndex={0}>
         <h1>{title}</h1>
-        <Section/>
+        <Sample/>
       </article>
     </main>
   </div>;

@@ -5,7 +5,7 @@
   Created by Fayrushin Tagir on 2026-12-28.
 */
 :global(body) { margin:0 }
-.shell, .shell * { box-sizing:border-box; margin:0; padding:0 }
+:where(.shell, .shell *) { box-sizing:border-box; margin:0; padding:0 }
 .shell {
   display:grid;
   grid-template-columns:var(--sidebar-width) minmax(0,1fr);
@@ -15,7 +15,7 @@
   --column:min(var(--document-width),100% - 2 * var(--page-inset));
 }
 .shell button { border:0; background:none; color:inherit; font:var(--type-panel); cursor:pointer }
-.shell :focus-visible, .states [data-state=focus] td > span {
+:where(.shell) :focus-visible, .states [data-state=focus] td > span {
   outline:var(--focus-ring); outline-offset:var(--focus-width);
 }
 .shell article:focus-visible { outline-offset:calc(-1 * var(--focus-width)) }
@@ -94,4 +94,20 @@
   .shell h1 { margin-bottom:var(--space-3) }
   .try { padding-bottom:var(--space-3) }
   .states td { height:46px }
+}
+
+.demo {
+  block-size: 60vh;
+  background: var(--side);
+}
+.demo h2 { font: var(--type-action) }
+.demo h3 { font: var(--type-panel); color: var(--accent) }
+.demo svg { color: var(--accent) }
+.demo label {
+  display: flex;
+  align-items: center;
+  gap: var(--content-gap);
+  font: var(--type-panel);
+  cursor: pointer;
+  accent-color: var(--accent);
 }

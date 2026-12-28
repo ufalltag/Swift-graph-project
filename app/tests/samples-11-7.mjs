@@ -22,8 +22,8 @@ for (const file of readdirSync(dist,{recursive:true,withFileTypes:true})) {
 
 const browser = await chromium.launch({channel:"chrome",headless:false});
 const settings = {host:"127.0.0.1",port:0,strictPort:false};
-const sections = ["Состояния","Типографика","Цвета","Интервалы","Иконки"];
-const keys = ["states","type","colors","space","icons"];
+const sections = ["Состояния","Типографика","Цвета","Интервалы","Иконки","Компоновка"];
+const keys = ["states","type","colors","space","icons","layout"];
 // Change one role and check every rendered use, including inherited SVG colors,
 // focus outlines, selection markers and field borders. Leave the page unchanged.
 function probeAccent() {
@@ -32,7 +32,7 @@ function probeAccent() {
   const snapshot = () => elements.map(element => {
     const css = getComputedStyle(element);
     const {x,y,width,height} = element.getBoundingClientRect();
-    return [x,y,width,height,css.color,css.backgroundColor,css.outlineColor,css.boxShadow,css.stroke];
+    return [x,y,width,height,css.color,css.backgroundColor,css.outlineColor,css.boxShadow,css.stroke,css.accentColor];
   });
   const before = snapshot();
   const replacement = "rgb(123, 45, 167)";
@@ -42,6 +42,74 @@ function probeAccent() {
   } finally {
     root.style.removeProperty("--accent");
   }
+}
+
+async function checkLayout(page) {
+  const area = page.getByRole("region",{name:"Описание контейнеров"});
+  const toggle = page.getByRole("checkbox",{name:"Показать пояснение"});
+  const measure = () => area.evaluate(el=>{
+    const pane = el.parentElement;
+    const rect = node => node.getBoundingClientRect();
+    const [header,note,top,,bottom,footer] = pane.children;
+    const [first,second] = el.querySelectorAll("section");
+    const box = rect(pane);
+    return {
+      insets:[rect(header).top-box.top,rect(first).left-box.left,
+        box.right-rect(first).right,box.bottom-rect(footer).bottom],
+      gaps:[rect(top).top-rect(header).bottom,rect(second).top-rect(first).bottom,
+        rect(first.lastElementChild).top-rect(first.firstElementChild).bottom],
+      lines:[rect(top).height,rect(bottom).height,rect(header.querySelector('[role=separator]')).width],
+      note:rect(note).height,
+      fixed:[rect(header).top,rect(top).top,rect(bottom).top,rect(footer).top],
+      outer:[window.scrollY,el.closest("article").scrollTop,pane.scrollTop],
+      height:el.clientHeight,range:el.scrollHeight-el.clientHeight,
+    };
+  });
+  const start = await measure();
+  assert.deepEqual(start.insets,[20,20,20,20]);
+  assert.deepEqual(start.gaps,[16,24,8]);
+  assert.deepEqual(start.lines,[1,1,1]);
+  assert.equal(start.note,0);
+  assert.ok(start.range>0);
+  await toggle.check();
+  const expanded = await measure();
+  assert.ok(expanded.note>0);
+  assert.equal(start.height-expanded.height,expanded.note+16);
+  await toggle.uncheck();
+  assert.deepEqual(await measure(),start);
+
+  await page.keyboard.press("Tab");
+  assert.ok(await area.evaluate(el=>el.matches(":focus-visible")));
+  // Wheel and keyboard animations can outlive the first frame at the boundary.
+  async function scroll(action) {
+    await area.evaluate(el=>{
+      el.dataset.scrolling = "true";
+      el.addEventListener("scrollend",()=>delete el.dataset.scrolling,{once:true});
+    });
+    await action();
+    await page.waitForFunction(()=>!document.querySelector("[data-scrolling]"));
+  }
+  await area.hover();
+  await scroll(()=>page.mouse.wheel(0,60));
+  assert.ok(await area.evaluate(el=>el.scrollTop>0));
+  await scroll(()=>page.keyboard.press("End"));
+  assert.ok(await area.evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-1));
+  // Give the parent real overflow so it would scroll if the wheel chained.
+  await area.evaluate(el=>{
+    const article = el.closest("article");
+    article.style.paddingBottom = "100vh";
+    if (article.scrollHeight<=article.clientHeight) throw Error("No parent overflow");
+  });
+  await page.mouse.wheel(0,800);
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const end = await measure();
+  await area.evaluate(el=>el.closest("article").style.removeProperty("padding-bottom"));
+  assert.deepEqual(end.fixed,start.fixed);
+  assert.deepEqual(end.outer,[0,0,0]);
+  await scroll(()=>page.keyboard.press("Home"));
+  await page.waitForFunction(()=>document.querySelector("article [role=region]").scrollTop===0);
+  assert.deepEqual(await measure(),start);
+  console.log("layout",start.insets,"gaps",start.gaps,"scroll",start.range,"outer",end.outer);
 }
 
 async function check(origin,width,height) {
@@ -86,11 +154,11 @@ async function check(origin,width,height) {
           bg:getComputedStyle(document.querySelector("aside").parentElement).backgroundColor,
           overflow:[document.documentElement,article,...elements].filter(e=>e.scrollWidth>e.clientWidth+1)
             .map(e=>e.tagName),
-          count:document.querySelectorAll("tbody tr,dt,li").length,
+          count:document.querySelectorAll("tbody tr,dt,li,h3").length,
         };
       });
       assert.equal(metrics.bg,theme==="light"?"rgb(255, 255, 255)":"rgb(25, 26, 29)");
-      assert.equal(metrics.count,[8,7,13,9,12][i]);
+      assert.equal(metrics.count,[8,7,13,9,12,6][i]);
       assert.deepEqual(metrics.overflow,[]);
       const {before,after,replacement} = await page.evaluate(probeAccent);
       const boxes = before.map(row=>row.slice(0,4));
@@ -119,11 +187,12 @@ async function check(origin,width,height) {
         [4,8,12,16,20,24,32,40,48]);
       if (i===2) assert.equal(await page.locator("dd code").first().innerText(),theme==="light"?"#FFFFFF":"#191A1D");
       if (i===4) assert.ok(await page.locator("li svg").evaluateAll(els=>els.every(e=>e.getBBox().width>0)));
-      if (width===1440 || i===0) await page.screenshot({path:fileURLToPath(new URL(width+"-"+theme+"-"+keys[i]+".png",out))});
+      if (width===1440 || i===0 || i===5) await page.screenshot({path:fileURLToPath(new URL(width+"-"+theme+"-"+keys[i]+".png",out))});
+      if (i===5) await checkLayout(page);
     }
   }
   assert.deepEqual(errors,[]);
-  console.log(width,height,"5 sections × 2 themes, geometry and --accent OK");
+  console.log(width,height,"6 sections × 2 themes, geometry and --accent OK");
   await page.close();
 }
 
