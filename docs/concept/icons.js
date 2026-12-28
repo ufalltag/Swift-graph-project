@@ -6,7 +6,7 @@
 //
 
 // Inline symbols also work when opening the concept directly from file://.
-document.currentScript.insertAdjacentHTML('afterend', `<svg aria-hidden="true" style="display:none" xmlns="http://www.w3.org/2000/svg">
+document.body.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" style="display:none" xmlns="http://www.w3.org/2000/svg">
   <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></symbol>
   <symbol id="mark" viewBox="0 0 24 24"><path d="M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5Z"/></symbol>
   <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>

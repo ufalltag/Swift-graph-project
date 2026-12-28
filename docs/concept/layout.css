@@ -4,16 +4,9 @@
 
   Created by Fayrushin Tagir on 2026-12-28.
 */
+@import "./foundations.css";
+
 :root {
-  --space-1:4px;
-  --space-2:8px;
-  --space-3:12px;
-  --space-4:16px;
-  --space-5:20px;
-  --space-6:24px;
-  --space-8:32px;
-  --space-10:40px;
-  --space-12:48px;
   --sidebar:264px;
   --margin:var(--space-8);
   --document-block:var(--space-8);
@@ -24,35 +17,6 @@
   --arm:calc(var(--indent) - var(--axis));
   --inspector:min(400px,45vw);
   --visible:calc(100vw - var(--sidebar) - var(--margin) - var(--inspector));
-  color-scheme: light dark;
-  --paper:light-dark(#fff,#191a1d);
-  --side:light-dark(#f5f6f8,#202226);
-  --ink:light-dark(#1d1d1f,#f5f5f7);
-  --muted:light-dark(#62666d,#a9afb9);
-  --blue:light-dark(#056ea9,#64c7ff);
-  --active:light-dark(#e4f3ff,#193c54);
-  --rule:light-dark(#e5e7eb,#34373d);
-  --divider:1px solid var(--rule);
-  --radius-control:8px;
-  --radius-field:12px;
-  --radius-segment:6px;
-  --inspector-shadow:-8px 0 32px light-dark(rgb(0 0 0 / 8%),rgb(0 0 0 / 24%));
-  --icon-size:20px;
-  --panel-opacity:96%;
-  --node:light-dark(#1287bf,#70cfff);
-  --control:light-dark(#7c848e,#8893a1);
-  --warning:light-dark(#895000,#ffcc74);
-  --error:light-dark(#ac2836,#ff929c);
-  --focus:var(--blue);
-  --edge:var(--node);
-  --type-title:600 28px/36px system-ui;
-  --type-section:600 20px/28px system-ui;
-  --type-action:600 17px/24px system-ui;
-  --type-body:400 16px/24px system-ui;
-  --type-panel:500 14px/20px system-ui;
-  --type-caption:400 13px/18px system-ui;
-  --type-swift:13px/20px ui-monospace,monospace;
-  font:var(--type-body);
 }
 * { box-sizing:border-box; margin:0; padding:0 }
 [hidden] { display:none }

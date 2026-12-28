@@ -1,0 +1,97 @@
+/*
+  Samples.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+:global(body) { margin:0 }
+.shell, .shell * { box-sizing:border-box; margin:0; padding:0 }
+.shell {
+  display:grid;
+  grid-template-columns:264px minmax(0,1fr);
+  height:100vh;
+  background:var(--paper);
+  color:var(--ink);
+  --column:min(720px,100% - 2 * var(--space-8));
+}
+.shell button { border:0; background:none; color:inherit; font:var(--type-panel); cursor:pointer }
+.shell :focus-visible, .states [data-state=focus] td > span {
+  outline:2px solid var(--focus); outline-offset:2px;
+}
+.shell article:focus-visible { outline-offset:-2px }
+.shell svg {
+  width:var(--icon-size); height:var(--icon-size); flex:none; fill:none;
+  stroke:currentColor; stroke-width:1.5; stroke-linejoin:round; stroke-linecap:round;
+}
+:global(symbol > *) { vector-effect:non-scaling-stroke }
+.shell aside {
+  display:flex; flex-direction:column; gap:var(--space-4);
+  padding:0 var(--space-5) var(--space-5);
+  background:var(--side); border-right:var(--divider); overflow:auto;
+}
+.shell strong, .shell nav button, .sample, .field, .symbols li {
+  display:flex; align-items:center; gap:var(--space-2);
+}
+.shell strong { font:var(--type-action); height:52px }
+.shell strong svg, .symbols svg { color:var(--blue) }
+.shell small, .try span { font:var(--type-caption); color:var(--muted) }
+.shell aside small { margin-top:auto }
+.shell nav button { width:100%; min-height:48px; border-radius:var(--radius-control); padding:var(--space-2) }
+.shell nav button:hover { background:var(--paper) }
+.shell nav button[aria-current], .shell .sample[aria-pressed=true], .states [data-state=selected] .sample {
+  box-shadow:inset 3px 0 var(--blue); background:var(--active); color:var(--blue);
+}
+.shell main { display:grid; grid-template-rows:52px minmax(0,1fr); min-height:0 }
+.shell header { display:flex; align-items:center; border-bottom:var(--divider); font:var(--type-panel) }
+.shell header > div { width:var(--column); margin-left:var(--space-8); display:flex; align-items:center; justify-content:space-between }
+.shell header [role=group] { display:flex; background:var(--side); border-radius:var(--radius-control); padding:calc(var(--space-1) - 1px) }
+.shell header button { width:80px; padding:var(--space-1); border-radius:var(--radius-segment) }
+.shell header button:hover { text-decoration:underline }
+.shell header button[aria-pressed=true] { background:var(--paper); box-shadow:inset 0 0 0 1px var(--control) }
+.shell article { overflow:auto; padding-block:var(--space-6) }
+.shell article > * { width:var(--column); margin-left:var(--space-8) }
+.shell h1 { font:var(--type-title); letter-spacing:-.02em; margin-bottom:var(--space-4) }
+.try { display:flex; align-items:center; gap:var(--space-4); padding-bottom:var(--space-5) }
+.states { border-collapse:collapse; text-align:left; table-layout:fixed }
+.states th { font:var(--type-panel) }
+.states thead th { font:var(--type-caption); color:var(--muted); padding-bottom:var(--space-2) }
+.states th:first-child { width:25% }
+.states th:nth-child(2) { width:34% }
+.states td { height:52px; border-top:var(--divider) }
+.states tbody th { border-top:var(--divider) }
+.shell .sample, .field {
+  height:36px; border-radius:var(--radius-control); padding-inline:var(--space-3);
+  font:var(--type-panel); white-space:nowrap;
+}
+.shell .sample { width:152px; flex:none; color:var(--blue); background:var(--side) }
+.field { box-shadow:inset 0 0 0 1px var(--control) }
+.shell button.sample:hover, [data-state=hover] .sample { background:var(--active); text-decoration:underline }
+[data-state=hover] .field { box-shadow:inset 0 0 0 1px var(--blue) }
+.shell button.sample:active, [data-state=pressed] td > span { box-shadow:inset 0 0 0 2px var(--blue) }
+.field mark { background:var(--active); color:var(--ink); text-decoration:underline }
+.states [data-state=disabled] td > span {
+  outline:1px dashed var(--control); outline-offset:-1px; box-shadow:none; color:var(--muted); background:var(--side);
+}
+.states [data-state=loading] td > span { color:var(--muted) }
+.states [data-state=error] td > span { color:var(--error); box-shadow:inset 0 0 0 1px var(--error) }
+.row, .colors > div {
+  display:grid; grid-template-columns: 220px minmax(0,1fr); align-items:center;
+  padding-block:var(--space-3); border-bottom:var(--divider);
+}
+.shell dt { font:var(--type-panel) }
+.shell dt small { display:block }
+.colors, .symbols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--space-8) }
+.colors > div { grid-template-columns:1fr 32px }
+.colors dd { position:relative; height:32px; border-radius:var(--radius-control); box-shadow:inset 0 0 0 1px var(--rule) }
+.colors code { position:absolute; right:calc(100% + var(--space-3)); top:6px; font:var(--type-swift) }
+.measure { display:flex; align-items:center; gap:var(--space-4); font:var(--type-swift) }
+.measure span { text-align:right; width:4ch }
+.measure i { height:16px; background:var(--blue) }
+.symbols li { padding-block:var(--space-4); border-bottom:var(--divider); font:var(--type-panel) }
+.symbols small { margin-left:auto }
+@media (max-height:640px) {
+  .shell article { padding-block:var(--space-4) }
+  .shell h1 { margin-bottom:var(--space-3) }
+  .try { padding-bottom:var(--space-3) }
+  .states td { height:46px }
+}
