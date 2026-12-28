@@ -1,0 +1,235 @@
+{
+  "audit": {
+    "ranAt": "2026-12-28T14:08:24Z",
+    "skill": "ui-design",
+    "mode": "audit",
+    "scope": {
+      "mode": "manual",
+      "diffBase": "35a0472",
+      "files": [
+        "app/src/Navigator.tsx",
+        "app/src/Network.tsx",
+        "app/src/Usage.tsx",
+        "app/src/main.tsx",
+        "app/src/style.css",
+        "app/src/workspace.css"
+      ],
+      "filesAudited": 6
+    },
+    "featuresDetected": [
+      "desktop"
+    ],
+    "rulesPlanned": 4,
+    "rulesRun": 4,
+    "selfCheck": {
+      "passed": true,
+      "failures": []
+    }
+  },
+  "verdict": "READY_WITH_FOLLOW_UP",
+  "summary": {
+    "found": {
+      "releaseBlockers": 0,
+      "fixThisSprint": 6,
+      "backlog": 4,
+      "total": 10
+    },
+    "applied": {
+      "releaseBlockers": 0,
+      "fixThisSprint": 0,
+      "backlog": 0,
+      "total": 0
+    },
+    "remaining": {
+      "releaseBlockers": 0,
+      "fixThisSprint": 6,
+      "backlog": 4,
+      "total": 10
+    },
+    "outOfScope": 0,
+    "unknown": 0,
+    "suppressed": 0
+  },
+  "consideredAndRejected": [
+    {
+      "candidate": "Сдвиг поля чата",
+      "rule": "states-layout-shift",
+      "guard": "Координата y сохраняется после ответа."
+    },
+    {
+      "candidate": "Потеря доступа к кнопке результата",
+      "rule": "layout-long-content-safety",
+      "guard": "Нижняя граница 558 px при высоте 580 px."
+    }
+  ],
+  "projectFindings": [
+    {
+      "id": 1,
+      "action": "Запуск. Продолжить после входа в ChatGPT",
+      "observed": "Заголовок сообщает версию CLI. Рядом с «Вход через ChatGPT выполнен» требуется «Подключить Codex». Цель второго действия не названа",
+      "file": "app/src/main.tsx",
+      "line": 100,
+      "fix": "Видны цель Swift Graph, состояние учётной записи и результат следующего нажатия. Предупреждение о передаче данных остаётся до подключения",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "fix-this-sprint",
+      "severity": "HIGH"
+    },
+    {
+      "id": 2,
+      "action": "Анализ. Перейти к результату",
+      "observed": "После «Сохранён снимок № 1» заливка осталась у «Анализ». Сценарии находятся среди шести вторичных действий",
+      "file": "app/src/main.tsx",
+      "line": 327,
+      "fix": "После успеха единственная основная кнопка открывает сценарии текущего снимка. Повторный запуск явно подписан",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "fix-this-sprint",
+      "severity": "HIGH"
+    },
+    {
+      "id": 3,
+      "action": "Чат. Закрыть после ответа",
+      "observed": "Исчезают сводка и номер, «Сценарии снимка» сменяются на «Сохранённые сценарии». Через них удалось открыть № 1. Потери данных не обнаружено",
+      "file": "app/src/main.tsx",
+      "line": 310,
+      "fix": "После закрытия видны тот же номер и сводка. Действие с тем же названием возвращает к № 1 без повторного анализа",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "fix-this-sprint",
+      "severity": "HIGH"
+    },
+    {
+      "id": 4,
+      "action": "Навигатор. Выбрать одно из пяти событий",
+      "observed": "Три строки «Появление экрана» совпадают по модулю, событию и отсутствию описания. Совпадение подтверждено в окне macOS",
+      "file": "app/src/Navigator.tsx",
+      "line": 143,
+      "fix": "До открытия графа все три строки различаются по типу владельца или месту в исходнике, даже без описания",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "fix-this-sprint",
+      "severity": "HIGH"
+    }
+  ],
+  "findings": [
+    {
+      "id": 5,
+      "action": "Логика. Из кода вернуться с двумя панелями",
+      "observed": "Выбранный шаг виден. Подпись «Подготовка показа статьи» частично или почти полностью за правой границей",
+      "file": "app/src/Network.tsx",
+      "line": 148,
+      "fix": "В обеих ширинах видны выбранный шаг, связь и подпись следующего шага без ручного перемещения. При нехватке места доступен явный переход к продолжению",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "fix-this-sprint",
+      "severity": "HIGH",
+      "rule": "layout-long-content-safety",
+      "category": "layout",
+      "detect": "rendered",
+      "feature": "desktop",
+      "surface": "Network",
+      "result": "fail",
+      "defaultTier": "fix-this-sprint"
+    },
+    {
+      "id": 6,
+      "action": "Код. Найти концы вызова № 3214 в общем виде",
+      "observed": "При 40% две вершины подписаны одинаково `start()`. Разные владельцы видны в инспекторе. При ограничении шрифта в 20 px масштаб даёт около 8 px на экране",
+      "file": "app/src/Network.tsx",
+      "line": 188,
+      "fix": "На общем виде различимы LinkCoordinator и ArticleCoordinator у выбранного ребра. Подписи его концов читаются без увеличения и не перекрываются",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "fix-this-sprint",
+      "severity": "HIGH",
+      "rule": "type-readable-scale",
+      "category": "type",
+      "detect": "static",
+      "feature": "desktop",
+      "surface": "Network",
+      "result": "fail",
+      "defaultTier": "fix-this-sprint"
+    },
+    {
+      "id": 7,
+      "action": "Подключение и выбор проекта. Дождаться смены статуса",
+      "observed": "При ожидании входа заголовок опускается на 24 px. При анализе путь и кнопка перемещаются вверх вместе с формой",
+      "file": "app/src/style.css",
+      "line": 15,
+      "fix": "Внутри этапа верхняя линия заголовка и положение действия сохраняются при смене статуса с точностью до 1 px",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "backlog",
+      "severity": "MEDIUM",
+      "rule": "states-layout-shift",
+      "category": "states",
+      "detect": "rendered",
+      "feature": "desktop",
+      "surface": "Project",
+      "result": "warn",
+      "defaultTier": "fix-this-sprint",
+      "tierReason": "Основной маршрут пройден, есть обходной путь или доступна прокрутка."
+    },
+    {
+      "id": 8,
+      "action": "Навигатор. Вернуть список рядом с кодом",
+      "observed": "У пятой строки видны заголовок и край описания. В узком окне даже заголовок попадает на нижнюю границу области прокрутки",
+      "file": "app/src/Navigator.tsx",
+      "line": 134,
+      "fix": "При открытии панели выбранная строка целиком в видимой области списка. Полное описание можно прочитать с клавиатуры",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "backlog",
+      "severity": "MEDIUM",
+      "rule": "layout-long-content-safety",
+      "category": "layout",
+      "detect": "rendered",
+      "feature": "desktop",
+      "surface": "Navigator",
+      "result": "warn",
+      "defaultTier": "fix-this-sprint",
+      "tierReason": "Основной маршрут пройден, есть обходной путь или доступна прокрутка."
+    },
+    {
+      "id": 9,
+      "action": "Инспектор. Найти выход за вызовом № 3213",
+      "observed": "Длинный `ArticleCoordinator.init(…)` разрывается внутри имён аргументов и занимает 10–11 строк. Выход № 3214 ниже первого экрана",
+      "file": "app/src/workspace.css",
+      "line": 107,
+      "fix": "Видны роль и имя каждого вызова. Параметры переносятся по границам или раскрываются отдельно. Полная сигнатура доступна для копирования",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "backlog",
+      "severity": "MEDIUM",
+      "rule": "layout-long-content-safety",
+      "category": "layout",
+      "detect": "rendered",
+      "feature": "desktop",
+      "surface": "Inspector",
+      "result": "warn",
+      "defaultTier": "fix-this-sprint",
+      "tierReason": "Основной маршрут пройден, есть обходной путь или доступна прокрутка."
+    },
+    {
+      "id": 10,
+      "action": "Расход. Понять, почему нет чисел",
+      "observed": "При пустой локальной истории две строки «Нет данных» соседствуют с ненулевыми лимитами аккаунта. Подписи различают области учёта, но не объясняют, как получить первую запись",
+      "file": "app/src/Usage.tsx",
+      "line": 64,
+      "fix": "Пустая таблица объясняет источник локальных данных и указывает на импорт. Проценты всего аккаунта остаются отдельно",
+      "applied": false,
+      "suppressed": false,
+      "assignedTier": "backlog",
+      "severity": "MEDIUM",
+      "rule": "states-no-empty-state",
+      "category": "states",
+      "detect": "static",
+      "feature": "desktop",
+      "surface": "Usage",
+      "result": "warn",
+      "defaultTier": "fix-this-sprint",
+      "tierReason": "Основной маршрут пройден, есть обходной путь или доступна прокрутка."
+    }
+  ]
+}
