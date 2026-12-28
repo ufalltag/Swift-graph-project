@@ -1,0 +1,26 @@
+/*
+  NavigationPreview.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+.preview h1 { font: var(--type-title) }
+.preview small { font: var(--type-caption); color: var(--muted) }
+.preview aside label { display: flex; justify-content: space-between; font: var(--type-panel) }
+.preview select { font: inherit; color: var(--ink); background: var(--paper); border: var(--divider) }
+.preview li button {
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.preview li button:hover { text-decoration: underline }
+.preview li button:focus-visible { outline: var(--focus-ring) }
+.pending { position: fixed; right: var(--page-inset); bottom: var(--group-gap) }
+.preview article ul {
+  padding-inline-start: var(--section-gap);
+  color: var(--muted);
+  font: var(--type-panel);
+}

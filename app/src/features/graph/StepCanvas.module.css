@@ -1,0 +1,48 @@
+/*
+  StepCanvas.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+.canvas {
+  position: relative;
+  height: 55vh;
+  background: var(--side);
+  border-radius: var(--radius-field);
+}
+.canvas .step {
+  width: var(--sidebar-width);
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--type-panel);
+  border: var(--divider);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.step button {
+  pointer-events: auto;
+  width: 100%;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: var(--control-inset);
+}
+.step button:focus-visible { outline: var(--focus-ring) }
+.canvas .step:has([aria-pressed=true]) {
+  background: var(--active);
+  border-color: var(--accent);
+  box-shadow: var(--selection-marker);
+}
+.tools {
+  position: absolute;
+  top: var(--group-gap);
+  right: var(--group-gap);
+  background: var(--paper);
+  padding: var(--space-1);
+  font: var(--type-panel);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-control);
+}

@@ -98,4 +98,9 @@ function ShellPreview() {
   </div>;
 }
 
-if (import.meta.env.DEV) createRoot(document.getElementById("root")!).render(<ShellPreview/>);
+if (import.meta.env.DEV) {
+  const root = createRoot(document.getElementById("root")!);
+  if (new URLSearchParams(location.search).has("navigation")) {
+    void import("./NavigationPreview").then(({ NavigationPreview }) => root.render(<NavigationPreview/>));
+  } else root.render(<ShellPreview/>);
+}

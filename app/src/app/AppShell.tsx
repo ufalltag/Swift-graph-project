@@ -4,7 +4,7 @@
 //
 //  Created by Fayrushin Tagir on 2026-12-28.
 //
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "../design-system/controls";
 import { ScrollArea } from "../design-system/layout";
 import styles from "./AppShell.module.css";
@@ -46,13 +46,14 @@ export function ScenarioRow({ current, children }: { current: boolean; children:
 
 type ShellProps = {
   sidebar: { title: ReactNode; search: ReactNode; content: ReactNode; footer: ReactNode };
+  documentRef?: Ref<HTMLDivElement>;
   toolbar: ReactNode;
   children: ReactNode;
   question: ReactNode;
   inspector?: InspectorProps;
 };
 
-export function AppShell({ sidebar, toolbar, children, question, inspector }: ShellProps) {
+export function AppShell({ sidebar, toolbar, children, question, inspector, documentRef }: ShellProps) {
   const panel = useRef<HTMLElement>(null);
   const panelId = useId();
   const [width, setWidth] = useState<number>();
@@ -106,7 +107,7 @@ export function AppShell({ sidebar, toolbar, children, question, inspector }: Sh
     </aside>
     <main className={styles.main}>
       <header className={styles.toolbar}><div className={styles.column}>{toolbar}</div></header>
-      <ScrollArea aria-label="Документ" className={styles.document}>
+      <ScrollArea ref={documentRef} aria-label="Документ" className={styles.document}>
         <article className={styles.column}>{children}</article>
       </ScrollArea>
       <footer className={styles.footer}><div className={styles.column}>{question}</div></footer>
