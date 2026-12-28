@@ -32,14 +32,19 @@
   --blue:light-dark(#056ea9,#64c7ff);
   --active:light-dark(#e4f3ff,#193c54);
   --rule:light-dark(#e5e7eb,#34373d);
-  --node:light-dark(#269edb,#70cfff);
+  --node:light-dark(#1287bf,#70cfff);
+  --control:light-dark(#7c848e,#8893a1);
+  --warning:light-dark(#895000,#ffcc74);
+  --error:light-dark(#ac2836,#ff929c);
+  --focus:var(--blue);
+  --edge:var(--node);
   font:16px/24px system-ui;
 }
 * { box-sizing:border-box; margin:0; padding:0 }
 [hidden] { display:none }
 body { display:grid; grid-template-columns:var(--sidebar) 1fr; height:100vh; background:var(--paper); color:var(--ink) }
 button { font:500 14px/20px system-ui; color:var(--blue); background:none; border:none; cursor:pointer }
-button:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
 svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round }
 small { font:400 13px/18px system-ui; color:var(--muted) }
 aside { min-height:0; padding:0 var(--space-5); display:flex; flex-direction:column; background:var(--side); border-right:1px solid var(--rule); font:500 14px/20px system-ui }
@@ -50,13 +55,13 @@ aside div, header, header .column, button, .field, .file, .switch { display:flex
 .project { height:52px; font:600 17px/24px system-ui }
 .project svg:first-child { color:var(--blue); width:24px; height:24px }
 .project svg:last-child, .file small, .field small, main header small { margin-left:auto }
-.search { background:var(--paper); color:var(--muted); box-shadow:inset 0 0 0 1px var(--rule); height:36px; border-radius:8px; padding:0 var(--space-3) }
+.search { background:var(--paper); color:var(--muted); box-shadow:inset 0 0 0 1px var(--control); height:36px; border-radius:8px; padding:0 var(--space-3) }
 .catalog { display:flex; flex-direction:column; min-height:0; padding-top:var(--space-6); gap:var(--space-2) }
 .catalog small { font-weight:600 }
 nav { overflow:auto }
 nav div { min-height:48px; padding:var(--space-2); border-radius:8px }
 nav svg { width:18px; flex:none }
-[aria-current], .chosen, .highlight, .branch:hover { background:var(--active); color:var(--blue) }
+[aria-current], [aria-pressed=true], .highlight, .branch:hover { background:var(--active); color:var(--blue) }
 .open { margin-top:auto; height:72px; border-top:1px solid var(--rule); color:var(--blue) }
 main { min-height:0; display:grid; grid-template-rows:52px 1fr 72px }
 .column { margin-left:var(--margin); width:min(720px,100% - 2 * var(--margin)) }
@@ -64,7 +69,7 @@ header { height:52px; border-bottom:1px solid var(--rule) }
 header .column { gap:var(--space-5) }
 .switch { background:var(--side); padding:calc(var(--space-1) - 1px); border-radius:8px; gap:0; font:500 14px/20px system-ui }
 .switch > * { width:80px; padding:var(--space-1); text-align:center }
-.switch b { background:var(--paper); border-radius:6px; outline:1px solid var(--rule); font-weight:600 }
+.switch b { background:var(--paper); border-radius:6px; outline:1px solid var(--control); font-weight:600 }
 .scroll { overflow:auto; scrollbar-width:thin }
 article { display:grid; padding-block:var(--document-block); gap:var(--document-block) }
 .intro, .next { display:grid; gap:var(--space-2) }
@@ -74,7 +79,7 @@ p { color:var(--muted) }
 .step { display:flex; align-items:center; gap:var(--space-4); font:600 17px/24px system-ui }
 .step:before { content:""; width:var(--dot); height:var(--dot); border-radius:50%; background:var(--node); outline:4px solid var(--paper); z-index:1 }
 .decision { display:grid; justify-items:start; gap:var(--space-3); padding-top:var(--space-6) }
-.first:after, .question:after { content:""; position:absolute; left:var(--axis); width:var(--stroke); background:var(--node); top:12px; height:48px }
+.first:after, .question:after { content:""; position:absolute; left:var(--axis); width:var(--stroke); background:var(--edge); top:12px; height:48px }
 .question:before { background:var(--paper); box-shadow:inset 0 0 0 2px var(--blue) }
 .question:after { top:60px; height:44px }
 #toggle { margin-left:var(--indent); height:36px; padding:0 var(--space-3); border-radius:8px }
@@ -84,15 +89,15 @@ p { color:var(--muted) }
 #toggle:hover { text-decoration:underline }
 .fork { display:grid; gap:var(--space-2); padding:var(--space-2) 0 var(--space-4) var(--indent); position:relative }
 #paths { position:relative }
-#paths:before { content:""; position:absolute; left:var(--axis); width:var(--stroke); top:-16px; bottom:34px; background:var(--node) }
+#paths:before { content:""; position:absolute; left:var(--axis); width:var(--stroke); top:-16px; bottom:34px; background:var(--edge) }
 .branch { position:relative; height:44px; padding:0 var(--space-3); border-radius:8px; color:var(--ink); font:400 16px/24px system-ui }
-.branch:before { content:""; position:absolute; right:100%; width:var(--arm); border-top:2px solid var(--node) }
+.branch:before { content:""; position:absolute; right:100%; width:var(--arm); border-top:var(--stroke) solid var(--edge) }
 .branch b { width:40px; text-align:left; font-weight:600; color:var(--blue) }
 .branch svg { margin-left:auto; color:var(--blue) }
 .ending { display:grid; gap:var(--space-1) }
 .ending small { margin-left:var(--indent) }
 footer { display:flex; align-items:center }
-.field { height:44px; border:1px solid var(--rule); padding:0 var(--space-4); color:var(--muted); border-radius:12px; background:var(--side) }
+.field { height:44px; border:1px solid var(--control); padding:0 var(--space-4); color:var(--muted); border-radius:12px; background:var(--side) }
 dialog { margin-left:auto; width:var(--inspector); height:100vh; max-height:none; border:0; border-left:1px solid var(--rule); background:var(--paper); color:var(--ink); box-shadow:-8px 0 32px #0001 }
 dialog::backdrop { background:rgb(0 0 0 / 8%) }
 dialog header { padding:0 var(--space-5); justify-content:space-between }
@@ -107,7 +112,8 @@ pre { padding:var(--space-3) 0; border-radius:8px; background:var(--side); overf
 code { display:block; width:max-content; min-width:100%; font:13px/20px ui-monospace,monospace }
 code span { display:block; padding:0 var(--space-4) }
 code span:before { display:inline-block; width:32px; color:var(--muted); content:attr(data-line) }
-.highlight { box-shadow:inset 3px 0 var(--blue); font-weight:600 }
+[aria-current], [aria-pressed=true], .highlight { box-shadow:inset 3px 0 var(--blue) }
+.highlight { font-weight:600 }
 @media (max-height:640px) {
   :root { --document-block:var(--space-5) }
 }

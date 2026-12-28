@@ -53,8 +53,8 @@
         </div>
         <div id="paths" hidden>
           <div class="fork">
-            <button class="branch" data-index="0"><b>Нет</b>Добавить статью<svg><use href="#code"/></svg>Код</button>
-            <button class="branch" data-index="1"><b>Да</b>Удалить из избранного<svg><use href="#code"/></svg>Код</button>
+            <button class="branch" aria-pressed="false" data-index="0"><b>Нет</b>Добавить статью<svg><use href="#code"/></svg>Код</button>
+            <button class="branch" aria-pressed="false" data-index="1"><b>Да</b>Удалить из избранного<svg><use href="#code"/></svg>Код</button>
           </div>
           <div class="ending">
             <div class="step last">Значок закладки обновляется</div>
@@ -109,7 +109,7 @@ function inspect(index) {
     row.textContent = text;
     return row;
   }));
-  branches.forEach((b, i) => b.classList.toggle('chosen', index === i));
+  branches.forEach((b, i) => b.setAttribute('aria-pressed', String(index === i)));
   dialog.showModal();
 }
 branches.forEach((button, i) => button.onclick = () => inspect(i));

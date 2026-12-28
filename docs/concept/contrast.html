@@ -1,0 +1,83 @@
+<!doctype html>
+<!--
+  contrast.html
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+-->
+<html lang="ru">
+<meta charset="utf-8">
+<title>Swift Graph · Проверка контраста</title>
+<link rel="stylesheet" href="layout.css">
+<style>
+body { display:block; padding:var(--space-8); max-width:1100px; margin:auto }
+h1 { margin-bottom:var(--space-6) }
+.samples { display:grid; grid-template-columns: 1fr 1fr; gap:var(--space-8) }
+.options { display:grid; gap:var(--space-3); padding:var(--space-4); background:var(--side); border-radius:12px }
+.options button { height:40px; padding:0 var(--space-3); border-radius:8px; color:var(--ink) }
+.options button[aria-pressed=true] { color:var(--blue) }
+.options button[aria-pressed=true]::after { content:"✓"; margin-left:auto }
+.messages { display:grid; align-content:center; gap:var(--space-4) }
+.messages h3 { display:flex; align-items:center; gap:var(--space-2) }
+.messages p { margin:0 0 0 calc(20px + var(--space-2)) }
+.warning { color:var(--warning) }
+.error { color:var(--error) }
+h2 { margin-top:var(--space-6) }
+.graph { width:100%; height:240px; display:block; stroke:var(--edge); stroke-width:2 }
+.graph text { stroke:none; fill:var(--ink); font:14px system-ui; text-anchor:middle }
+.graph .note { fill:var(--muted); font:13px system-ui }
+.graph .dot { fill:var(--node); stroke:none }
+.graph .arrow { fill:var(--edge); stroke:none }
+.graph .selected { stroke:var(--blue); stroke-width:3 }
+</style>
+<body>
+<h1>Состояния и связи</h1>
+<div class="samples">
+  <div class="options" role="group" aria-label="Выбор действия">
+    <button aria-pressed="true">Добавить статью</button>
+    <button aria-pressed="false">Удалить из избранного</button>
+  </div>
+  <div class="messages">
+    <div>
+      <h3 class="warning"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 23 21H1Z M12 9v5m0 3v.5"/></svg>Предупреждение</h3>
+      <p>Часть пути неизвестна. Доступны первые шаги.</p>
+    </div>
+    <div>
+      <h3 class="error"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m8 8 8 8m0-8-8 8"/></svg>Ошибка</h3>
+      <p>Файл не найден. Проверьте путь к проекту.</p>
+    </div>
+  </div>
+</div>
+<h2>Как читать граф</h2>
+<svg class="graph" role="img" aria-labelledby="graph-title" viewBox="0 0 900 240">
+  <title id="graph-title">Из начальной точки установлен переход к выбранному действию. Возможен внешний вызов. Цель второго перехода неизвестна.</title>
+  <defs>
+    <marker id="tip" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path class="arrow" d="M0 0 10 5 0 10Z"/>
+    </marker>
+  </defs>
+  <g marker-end="url(#tip)">
+    <path d="M95 120H361"/>
+    <path d="M396 116 736 44" stroke-dasharray="9 6"/>
+    <path d="M396 124 736 196" stroke-dasharray="2 6" stroke-linecap="round"/>
+  </g>
+  <circle cx="84" cy="120" r="10"/><path class="dot" d="M81 114 90 120 81 126Z"/>
+  <circle class="selected" cx="380" cy="120" r="14"/><circle class="dot" cx="380" cy="120" r="8"/>
+  <rect x="742" y="32" width="20" height="20" rx="3"/>
+  <path d="M747 47l10-10m-8 0h8v8"/>
+  <circle cx="752" cy="198" r="12"/><text x="752" y="203">?</text>
+  <text x="84" y="158">Начало</text>
+  <text x="380" y="158">Выбранный шаг</text>
+  <text x="752" y="76">Внешний вызов</text>
+  <text x="752" y="230">Цель неизвестна</text>
+  <text class="note" x="226" y="103">Установленный переход</text>
+  <text class="note" x="548" y="44">Возможный переход</text>
+  <text class="note" x="548" y="202">Не удалось проследить</text>
+</svg>
+<script>
+const buttons = document.querySelectorAll('.options button');
+for (const button of buttons) button.onclick = () => {
+  for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
+};
+</script>
+</body></html>
