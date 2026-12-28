@@ -1,0 +1,100 @@
+/*
+  layout.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+:root {
+  --sidebar:264px;
+  --margin:32px;
+  --inspector:min(400px,45vw);
+  --visible:calc(100vw - var(--sidebar) - var(--margin) - var(--inspector));
+  color-scheme: light dark;
+  --paper:light-dark(#fff,#191a1d);
+  --side:light-dark(#f5f6f8,#202226);
+  --ink:light-dark(#1d1d1f,#f5f5f7);
+  --muted:light-dark(#62666d,#a9afb9);
+  --blue:light-dark(#056ea9,#64c7ff);
+  --active:light-dark(#e4f3ff,#193c54);
+  --rule:light-dark(#e5e7eb,#34373d);
+  --node:light-dark(#269edb,#70cfff);
+  font:16px/24px system-ui;
+}
+* { box-sizing:border-box; margin:0; padding:0 }
+[hidden] { display:none }
+body { display:grid; grid-template-columns:var(--sidebar) 1fr; height:100vh; background:var(--paper); color:var(--ink) }
+button { font:500 14px/20px system-ui; color:var(--blue); background:none; border:none; cursor:pointer }
+button:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round }
+small { font:400 13px/18px system-ui; color:var(--muted) }
+aside { min-height:0; padding:0 20px; display:flex; flex-direction:column; background:var(--side); border-right:1px solid var(--rule); font:500 14px/20px system-ui }
+@media (prefers-reduced-transparency:no-preference) {
+  aside { background:color-mix(in srgb,var(--side) 90%,transparent); backdrop-filter:blur(20px) }
+}
+aside div, header, header .column, button, .field, .file, .switch { display:flex; align-items:center; gap:8px }
+.project { height:52px; font:600 17px/24px system-ui }
+.project svg:first-child { color:var(--blue); width:24px; height:24px }
+.project svg:last-child, .file small, .field small, main header small { margin-left:auto }
+.search { background:var(--paper); color:var(--muted); box-shadow:inset 0 0 0 1px var(--rule); height:36px; border-radius:8px; padding:0 12px }
+aside small { margin:24px 0 8px; font-weight:600 }
+nav { overflow:auto }
+nav div { min-height:48px; padding:8px; border-radius:8px }
+nav svg { width:18px; flex:none }
+[aria-current], .chosen, .highlight, .branch:hover { background:var(--active); color:var(--blue) }
+.open { margin-top:auto; height:72px; border-top:1px solid var(--rule); color:var(--blue) }
+main { min-height:0; display:grid; grid-template-rows:52px 1fr 72px }
+.column { margin-left:var(--margin); width:min(720px,100% - 2 * var(--margin)) }
+header { height:52px; border-bottom:1px solid var(--rule) }
+header .column { gap:20px }
+.switch { background:var(--side); padding:3px; border-radius:8px; gap:0; font:500 14px/20px system-ui }
+.switch > * { width:80px; padding:4px; text-align:center }
+.switch b { background:var(--paper); border-radius:6px; outline:1px solid var(--rule); font-weight:600 }
+.scroll { overflow:auto; scrollbar-width:thin }
+article { padding:32px 0 }
+h1 { font:600 28px/36px system-ui; letter-spacing:-.02em }
+p { margin-top:8px; color:var(--muted) }
+section { margin-top:32px; position:relative }
+.step { display:flex; align-items:center; gap:16px; font:600 17px/24px system-ui }
+.step:before { content:""; width:12px; height:12px; border-radius:50%; background:var(--node); outline:4px solid var(--paper); z-index:1 }
+.first { padding-bottom:24px }
+.first:after, .question:after { content:""; position:absolute; left:5px; width:2px; background:var(--node); top:12px; height:48px }
+.question:before { background:var(--paper); box-shadow:inset 0 0 0 2px var(--blue) }
+.question:after { top:60px; height:44px }
+#toggle { margin:12px 0 0 28px; height:36px; padding:0 12px; border-radius:8px }
+#toggle[aria-expanded=false] { background:var(--blue); color:var(--paper) }
+#toggle[aria-expanded=true] { padding:0 }
+#toggle[aria-expanded=true] svg { rotate:180deg }
+#toggle:hover { text-decoration:underline }
+.fork { display:grid; gap:8px; padding:8px 0 16px 28px; position:relative }
+#paths { position:relative }
+#paths:before { content:""; position:absolute; left:5px; width:2px; top:-16px; bottom:34px; background:var(--node) }
+.branch { position:relative; height:44px; padding:0 12px; border-radius:8px; color:var(--ink); font:400 16px/24px system-ui }
+.branch:before { content:""; position:absolute; left:-23px; width:23px; border-top:2px solid var(--node) }
+.branch b { width:40px; text-align:left; font-weight:600; color:var(--blue) }
+.branch svg { margin-left:auto; color:var(--blue) }
+#paths small { display:block; margin:4px 0 0 28px }
+footer { display:flex; align-items:center }
+.field { height:44px; border:1px solid var(--rule); padding:0 16px; color:var(--muted); border-radius:12px; background:var(--side) }
+dialog { margin-left:auto; width:var(--inspector); height:100vh; max-height:none; border:0; border-left:1px solid var(--rule); background:var(--paper); color:var(--ink); box-shadow:-8px 0 32px #0001 }
+dialog::backdrop { background:rgb(0 0 0 / 8%) }
+dialog header { padding:0 20px; justify-content:space-between }
+dialog button { width:32px; height:32px; justify-content:center; font-size:24px }
+.details { padding:20px; height:calc(100% - 52px); overflow:auto }
+h2 { font:600 20px/28px system-ui }
+h3 { font:600 17px/24px system-ui; margin-top:24px }
+.file { margin:24px 0 12px; font:500 14px/20px system-ui }
+pre { padding:12px 0; border-radius:8px; background:var(--side); overflow:auto }
+code { display:block; width:max-content; min-width:100%; font:13px/20px ui-monospace,monospace }
+code span { display:block; padding:0 16px }
+code span:before { display:inline-block; width:32px; color:var(--muted); content:attr(data-line) }
+.highlight { box-shadow:inset 3px 0 var(--blue); font-weight:600 }
+@media (max-height:640px) {
+  article { padding:20px 0 }
+  section { margin-top:20px }
+}
+section:has(#paths[hidden]) .question:after { display:none }
+@media (max-width:1415px) {
+  body:has(dialog[open]) :is(h1,article > p) {
+    mask-image:linear-gradient(to right,black calc(var(--visible) - 52px),transparent var(--visible));
+  }
+}
