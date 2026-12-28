@@ -1,0 +1,120 @@
+/*
+  AppShell.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+:where(.shell, .shell *) { box-sizing: border-box; margin: 0; padding: 0 }
+
+.shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: var(--window-min-width);
+  min-height: var(--window-min-height);
+  height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.sidebar {
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--toolbar-height) auto minmax(0, 1fr) var(--footer-height);
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-min-width);
+  max-width: var(--sidebar-max-width);
+  border-inline-end: var(--divider);
+  background: var(--side);
+}
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+  @supports (backdrop-filter: blur(1px)) {
+    .sidebar {
+      background: color-mix(in srgb, var(--side) var(--panel-opacity), transparent);
+      backdrop-filter: blur(var(--panel-blur));
+    }
+  }
+}
+
+.project, .bottom, .toolbar, .footer, .inspector header {
+  display: flex;
+  align-items: center;
+}
+.project, .bottom, .search { margin-inline: var(--panel-inset); min-width: 0 }
+.bottom { border-top: var(--divider) }
+.catalog {
+  margin-inline-end: var(--content-gap);
+  padding-block: var(--section-gap);
+  padding-inline: var(--panel-inset) calc(var(--panel-inset) - var(--content-gap));
+  scrollbar-gutter: stable;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--content-gap);
+  min-height: var(--scenario-row-min-height);
+  padding: var(--content-gap);
+  border-radius: var(--radius-control);
+  font: var(--type-panel);
+}
+.row[aria-current] {
+  background: var(--active);
+  color: var(--accent);
+  box-shadow: var(--selection-marker);
+}
+.resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--content-gap);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.resize:is(:hover, :focus-visible, :active) {
+  outline: none;
+  border-inline-end: var(--focus-width) solid var(--accent);
+}
+
+.main {
+  display: grid;
+  grid-template-rows: var(--toolbar-height) minmax(0, 1fr) auto;
+  container-type: inline-size;
+}
+.toolbar, .inspector header { border-bottom: var(--divider) }
+.footer { min-height: var(--footer-height) }
+
+/* Measure against main, not the scrollport, even with classic scrollbars. */
+.column {
+  width: min(var(--document-width), 100cqw - 2 * var(--page-inset));
+  margin-inline-start: var(--page-inset);
+}
+.document { padding-block: var(--page-inset); scrollbar-gutter: stable }
+@media (max-height: 640px) {
+  .document { padding-block: var(--panel-inset) }
+}
+
+.inspector {
+  position: fixed;
+  inset: 0;
+  margin: 0 0 0 auto;
+  width: var(--inspector-width);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  border-inline-start: var(--divider);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--inspector-shadow);
+}
+.inspector[open] {
+  display: grid;
+  grid-template-rows: var(--toolbar-height) minmax(0, 1fr);
+}
+.inspector::backdrop { background: var(--inspector-backdrop) }
+.inspector header button { font: var(--type-section); width: var(--control-height); justify-content: center }
+.inspector header { justify-content: space-between; padding-inline: var(--panel-inset) }
+.inspector h2 { font: var(--type-action) }
+.details { padding: var(--panel-inset); scrollbar-gutter: stable }

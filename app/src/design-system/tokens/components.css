@@ -5,10 +5,14 @@
   Created by Fayrushin Tagir on 2026-12-28.
 */
 :root {
+  --window-min-width: var(--size-980);
+  --window-min-height: var(--size-580);
+  --panel-blur: var(--size-20);
   --divider: var(--hairline) solid var(--rule);
   --radius-control: var(--round-8);
   --radius-field: var(--round-12);
   --radius-segment: var(--round-6);
+  --inspector-backdrop: var(--black-08);
   --inspector-shadow: calc(-1 * var(--space-2)) 0 var(--space-8) var(--shadow-color);
   --icon-size: var(--size-20);
   --panel-opacity: 96%;

@@ -1,0 +1,95 @@
+/*
+  ShellPreview.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-28.
+*/
+:global(body) { margin: 0 }
+.preview svg {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.preview h1 { font: var(--type-title) }
+.preview h2, .title { font: var(--type-action) }
+.preview small { font: var(--type-caption); color: var(--muted) }
+.preview input[type=search] { width: 100% }
+.preview code [aria-current] {
+  background: var(--active);
+  color: var(--accent);
+  box-shadow: var(--selection-marker);
+}
+.toolbar, .question { justify-content: space-between; font: var(--type-panel) }
+.title svg, .toolbar svg, .branch b { color: var(--accent) }
+.question {
+  height: var(--question-height);
+  background: var(--side);
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--radius-field);
+  padding-inline: var(--group-gap);
+}
+.question input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  font: inherit;
+}
+.question input::placeholder { color: var(--ink); opacity: 1 }
+.preview:has(dialog[open]) .intro {
+  --visible: calc(100cqw - var(--inspector-width) - var(--page-inset));
+  mask-image: linear-gradient(to right, black calc(var(--visible) - var(--toolbar-height)), transparent var(--visible));
+}
+.path {
+  --dot: var(--space-3);
+  --indent: calc(var(--dot) + var(--group-gap));
+  margin-top: var(--page-inset);
+  position: relative;
+  padding-inline-start: var(--indent);
+}
+.path::before {
+  content: "";
+  position: absolute;
+  left: calc((var(--dot) - var(--focus-width)) / 2);
+  width: var(--focus-width);
+  top: var(--space-3);
+  bottom: calc(var(--space-3) + var(--content-gap) + 1lh);
+  background: var(--edge);
+}
+.path h2 { display: flex; align-items: center }
+.path h2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  background: var(--node);
+  border-radius: 50%;
+  width: var(--dot);
+  height: var(--dot);
+}
+.preview .branch { height: var(--question-height); color: var(--ink) }
+.branch b { width: var(--space-10); text-align: left }
+.branch svg { margin-inline-start: auto; color: var(--accent) }
+.preview pre {
+  padding: var(--control-inset);
+  background: var(--side);
+  border-radius: var(--radius-control);
+  overflow-x: auto;
+  font: var(--type-swift);
+}
+.preview code { font: inherit; counter-reset: line }
+.preview code span { display: block }
+.preview code span::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  text-align: center;
+  width: var(--section-gap);
+  color: var(--muted);
+}
+@media (max-height: 640px) {
+  .path { margin-top: var(--panel-inset) }
+}
