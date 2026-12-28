@@ -4,6 +4,7 @@
 //
 //  Created by Fayrushin Tagir on 2026-12-28.
 //
+import { markSpacing } from './spacing-11-3.mjs';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,9 @@ import { mkdirSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const out = new URL('DerivedData/concept-11.2/', root);
+const annotated = new URL('DerivedData/spacing-11.3/', root);
+const spacing = process.argv.includes('--spacing');
+if (spacing) mkdirSync(annotated, { recursive:true });
 mkdirSync(out, { recursive: true });
 const chrome = await chromium.launch({ channel: 'chrome', headless: false });
 const baseline = new Map();
@@ -49,6 +53,12 @@ try {
         if (baseline.has(key)) assert.deepEqual(metrics,baseline.get(key));
         else baseline.set(key,metrics);
         await page.screenshot({path:fileURLToPath(new URL(key+'-'+theme+'.png',out))});
+        if (spacing) {
+          const count = await page.evaluate(markSpacing,state);
+          console.log(key,theme,'intervals',count);
+          await page.screenshot({path:fileURLToPath(new URL(key+'-'+theme+'.png',annotated))});
+          await page.locator('#measurements').evaluate(el => el.remove());
+        }
         return metrics;
       }
       const start = await capture('start');

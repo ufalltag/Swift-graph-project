@@ -23,12 +23,14 @@
 <aside>
   <div class="project"><svg><use href="#book"/></svg>Библиотека<svg><use href="#chevron"/></svg></div>
   <div class="search"><svg><use href="#find"/></svg>Поиск</div>
-  <small>Сценарии</small>
-  <nav>
-    <div aria-current="page"><svg><use href="#mark"/></svg>Добавление в избранное</div>
-    <div><svg><use href="#find"/></svg>Поиск статьи</div>
-    <div><svg><use href="#page"/></svg>Открытие статьи</div>
-  </nav>
+  <section class="catalog">
+    <small>Сценарии</small>
+    <nav>
+      <div aria-current="page"><svg><use href="#mark"/></svg>Добавление в избранное</div>
+      <div><svg><use href="#find"/></svg>Поиск статьи</div>
+      <div><svg><use href="#page"/></svg>Открытие статьи</div>
+    </nav>
+  </section>
   <div class="open"><svg><use href="#folder"/></svg>Открыть проект…</div>
 </aside>
 <main>
@@ -39,19 +41,25 @@
   </div></header>
   <div class="scroll">
     <article class="column">
-      <h1>Добавление в избранное</h1>
-      <p>Одна кнопка добавляет статью в избранное или удаляет её оттуда.</p>
-      <section>
+      <div class="intro">
+        <h1>Добавление в избранное</h1>
+        <p>Одна кнопка добавляет статью в избранное или удаляет её оттуда.</p>
+      </div>
+      <section class="route">
         <div class="step first">Вы нажимаете «Сохранить»</div>
-        <div class="step question">Статья уже в избранном?</div>
-        <button id="toggle" aria-expanded="false" aria-controls="paths">Показать оба варианта<svg><use href="#chevron"/></svg></button>
+        <div class="decision">
+          <div class="step question">Статья уже в избранном?</div>
+          <button id="toggle" aria-expanded="false" aria-controls="paths">Показать оба варианта<svg><use href="#chevron"/></svg></button>
+        </div>
         <div id="paths" hidden>
           <div class="fork">
             <button class="branch" data-index="0"><b>Нет</b>Добавить статью<svg><use href="#code"/></svg>Код</button>
             <button class="branch" data-index="1"><b>Да</b>Удалить из избранного<svg><use href="#code"/></svg>Код</button>
           </div>
-          <div class="step last">Значок закладки обновляется</div>
-          <small>На этом пример заканчивается.</small>
+          <div class="ending">
+            <div class="step last">Значок закладки обновляется</div>
+            <small>На этом пример заканчивается.</small>
+          </div>
         </div>
       </section>
     </article>
@@ -61,13 +69,19 @@
 <dialog aria-labelledby="inspector">
   <header><h2 id="inspector">Код шага</h2><button aria-label="Закрыть код" id="close">×</button></header>
   <div class="details">
-    <small>Пример проекта</small>
-    <h2 id="action"></h2>
-    <p id="condition"></p>
-    <div class="file"><svg><use href="#page"/></svg>Favorites.swift <small id="line"></small></div>
-    <pre tabindex="0"><code></code></pre>
-    <h3>Что дальше</h3>
-    <p>В обоих случаях приложение обновляет значок закладки.</p>
+    <div class="summary">
+      <div><small>Пример проекта</small>
+      <h2 id="action"></h2></div>
+      <p id="condition"></p>
+    </div>
+    <div class="source">
+      <div class="file"><svg><use href="#page"/></svg>Favorites.swift <small id="line"></small></div>
+      <pre tabindex="0"><code></code></pre>
+    </div>
+    <div class="next">
+      <h3>Что дальше</h3>
+      <p>В обоих случаях приложение обновляет значок закладки.</p>
+    </div>
   </div>
 </dialog>
 <script>
