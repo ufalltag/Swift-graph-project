@@ -12,7 +12,7 @@ import type { Catalog, Item } from "./domain/project";
 import { Workspace, type Entry } from "./Workspace";
 import { ProjectTree } from "./ProjectTree";
 import type { Names } from "./Graph";
-import "./navigator.css";
+import "./legacy/navigator.css";
 
 function moduleLabels(modules: Catalog["modules"]) {
   const labels = new Map<string, string>();

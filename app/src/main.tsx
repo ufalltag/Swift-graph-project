@@ -12,7 +12,7 @@ import type { CodexStatus, Summary } from "./domain/desktop";
 import { Chat, type Project } from "./Chat";
 import { Usage } from "./Usage";
 import { record, type Sample } from "./tokenUsage";
-import "./style.css";
+import "./legacy/style.css";
 
 const Navigator = React.lazy(() => import("./Navigator").then(m => ({ default: m.Navigator })));
 

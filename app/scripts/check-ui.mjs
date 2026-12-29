@@ -21,7 +21,7 @@ const layers = {
 const legacy = new Set([
   "Chat.tsx", "Graph.tsx", "Inspector.tsx", "Logic.tsx", "Navigator.tsx",
   "Network.tsx", "ProjectTree.tsx", "Usage.tsx", "Workspace.tsx", "main.tsx",
-  "tokenUsage.ts", "style.css", "navigator.css", "workspace.css",
+  "tokenUsage.ts", "legacy/style.css", "legacy/navigator.css", "legacy/workspace.css",
 ]);
 
 function allowed(file, spec) {
@@ -42,7 +42,7 @@ function allowed(file, spec) {
 }
 
 const spacing = /^(?:(?:grid-)?(?:row-|column-)?gap$|(?:padding|margin)(?:-|$))/;
-const spaceToken = /^--(?:space-(?:[1-6]|8|10|12)|(?:content|group|section)-gap|(?:page|panel|control|segment)-inset|focus-width|indent)$/;
+const spaceToken = /^--(?:space-(?:[1-6]|8|10|12)|(?:content|group|section)-gap|(?:page|panel|control|segment)-inset|focus-width|indent|dot)$/;
 function validSpacing(value) {
   const rest = value.replace(/var\(\s*([\w-]+)\s*\)/g,
     (match, name) => spaceToken.test(name) ? " " : match);
@@ -58,12 +58,14 @@ function literalColor(value) {
 export function check(file, source) {
   const errors = [];
   const fail = (line, rule, detail) => errors.push(file + ":" + line + " [" + rule + "] " + detail);
+  if (!Object.hasOwn(layers, file.split("/")[0])) fail(1, "layer", "Unknown UI layer");
   const dependency = (line, spec) => {
     if (!spec || !allowed(file, spec.split(/[?#]/)[0])) fail(line, "import", spec || "dynamic");
   };
   function style(line, prop, value) {
     if (literalColor(value)) fail(line, "color", prop + ": " + value);
-    if (spacing.test(prop) && !validSpacing(value)) fail(line, "spacing", prop + ": " + value);
+    const tokenOverride = spaceToken.test(prop) && !file.startsWith("design-system/tokens/");
+    if ((spacing.test(prop) || tokenOverride) && !validSpacing(value)) fail(line, "spacing", prop + ": " + value);
   }
 
   if (file.endsWith(".css")) {
@@ -91,7 +93,7 @@ export function check(file, source) {
     if (ts.isExternalModuleReference(node)) dependency(line(), node.expression.text);
     if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
         ts.isIdentifier(node.expression) && node.expression.text === "require"))
-      dependency(line(), node.arguments[0]?.text);
+      dependency(line(), node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) ? node.arguments[0].text : undefined);
     if (ts.isPropertyAssignment(node) || ts.isJsxAttribute(node)) {
       const prop = node.name.text?.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
       const init = node.initializer;

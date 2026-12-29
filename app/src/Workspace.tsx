@@ -12,7 +12,7 @@ import type { Viewport, XYPosition } from "@xyflow/react";
 import { Graph, type Camera, type Link, type Names } from "./Graph";
 import { Inspector, Callers } from "./Inspector";
 import { Logic, StepInspector, type Explanation } from "./Logic";
-import "./workspace.css";
+import "./legacy/workspace.css";
 
 export type Entry = { id: string; title: string; summary: string };
 type Props = { sidebar: boolean; toggleSidebar: () => void; entry: Entry; reader: DesktopProject; names: Names; codex: boolean; project: Project; back: () => void };
