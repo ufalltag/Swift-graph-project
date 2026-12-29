@@ -30,6 +30,45 @@ try {
       await page.locator('li[aria-current="page"]').filter({hasText:"Добавление в избранное"}).waitFor();
       await page.getByRole("heading", { name: "Вы нажимаете «Сохранить»" }).waitFor();
       assert.equal(await page.evaluate(() => localStorage.length), 0);
+      const search = page.getByRole("searchbox");
+      const titles = ["Добавление в избранное", "Поиск статьи", "Открытие статьи"];
+      for (const method of ["click", "Enter"]) {
+        for (const title of titles) {
+          await search.fill(title.toUpperCase());
+          const row = page.getByRole("button", { name: title });
+          if (method === "click") await row.click();
+          else { await search.press("Tab");
+            if (await page.locator("aside [tabindex='0']:focus").count()) await page.keyboard.press("Tab");
+            assert.ok(await row.evaluate(node => node === document.activeElement));
+            await page.keyboard.press(method);
+          }
+          await page.getByRole("heading", { name: title, exact: true }).waitFor();
+          await search.press("Escape");
+          await page.locator("li[aria-current] button:focus").filter({hasText:title}).waitFor();
+        }
+      }
+      await search.fill("несуществующий");
+      await page.getByText("Сценарии не найдены").waitFor();
+      await page.getByRole("button", { name: "Очистить поиск" }).click();
+      const separator = page.getByRole("separator", { name: "Ширина навигации" });
+      await separator.press("End");
+      assert.equal((await page.locator("aside").boundingBox()).width, 340);
+      await separator.press("Home");
+      assert.equal((await page.locator("aside").boundingBox()).width, 220);
+      const project = page.getByRole("button", { name: "Библиотека" });
+      await project.press("ArrowDown");
+      const menu = page.getByRole("menu");
+      await menu.waitFor();
+      const bounds = await menu.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 220, "Project menu fits the narrow sidebar");
+      await page.keyboard.press("Escape");
+      await separator.press("Enter");
+      assert.equal(await page.locator("li[aria-current]").innerText(), titles[2]);
+      await page.getByRole("button", { name: "Открыть проект…" }).click();
+      await page.getByText(/В прототипе доступна только/).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: titles[0] }).click();
+      console.log("sidebar: mouse, keyboard, clear, resize, selection, project OK");
     } else {
       await page.getByRole("heading", { name: "Codex CLI" }).waitFor();
       assert.equal(await page.getByText("Пример проекта").count(), 0);

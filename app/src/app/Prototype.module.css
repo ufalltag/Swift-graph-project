@@ -9,3 +9,21 @@
 .prototype h2 { font: var(--type-section) }
 .prototype small { font: var(--type-caption); color: var(--muted) }
 .prototype strong { font: var(--type-action) }
+/* The project menu opens from the leading edge of the window. */
+.prototype aside [role="menu"] { inset-inline: 0 auto }
+.prototype li:has(> .scenario) { padding: 0 }
+.scenario {
+  width: 100%;
+  min-height: var(--scenario-row-min-height);
+  padding: var(--content-gap);
+  border-radius: inherit;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.scenario:hover { text-decoration: underline }
+.scenario:focus-visible { outline: var(--focus-ring) }
