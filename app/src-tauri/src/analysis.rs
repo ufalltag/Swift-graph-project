@@ -208,7 +208,13 @@ async fn analyze(
             if index.is_ok() {
                 command.arg(&store);
             }
-            let facts = run(&mut command).await?;
+            let facts = run(&mut command).await.map_err(|error| {
+                let path = file.strip_prefix(&root).unwrap_or(&file);
+                format!(
+                    "Не удалось обработать файл {}. Проверьте доступ и кодировку UTF-8.\n{error}",
+                    path.display()
+                )
+            })?;
             if index.is_ok() && String::from_utf8_lossy(&facts).contains(r#""record":"diagnostic""#)
             {
                 warnings.push(format!("Нет полного индекса для {}", file.display()));
@@ -303,6 +309,55 @@ mod tests {
             assert!(error.to_string().contains("Папка недоступна"));
             assert!(!db.exists());
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires bundled Swift CLI and simulator SDK"]
+    async fn retries_after_unreadable_source() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("graph.sqlite");
+        let project = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let cli = project.join(format!(
+            "binaries/swift-graph-cli-{}-apple-darwin",
+            std::env::consts::ARCH
+        ));
+        let fixture = project
+            .join("../../fixtures/ControlFlow")
+            .canonicalize()
+            .unwrap();
+        let root = temp.path().join("ControlFlow");
+        let manifest = "ControlFlow.xcodeproj/project.pbxproj";
+        fs::create_dir_all(root.join("ControlFlow.xcodeproj")).unwrap();
+        fs::copy(fixture.join(manifest), root.join(manifest)).unwrap();
+        for module in import(&fixture).unwrap() {
+            for source in module.files {
+                let copy = root.join(source.strip_prefix(&fixture).unwrap());
+                fs::create_dir_all(copy.parent().unwrap()).unwrap();
+                fs::copy(source, copy).unwrap();
+            }
+        }
+        let file = "Sources/AppDelegate.swift";
+        fs::write(root.join(file), [0xff]).unwrap();
+        let stages = std::cell::RefCell::new(Vec::new());
+        let log = |stage: String| stages.borrow_mut().push(stage);
+        let failure = analyze(root.clone(), cli.clone(), db.clone(), log)
+            .await
+            .unwrap_err();
+        let before_error = stages.take();
+        assert!(failure.to_string().contains(file));
+        assert!(!db.exists());
+
+        fs::copy(fixture.join(file), root.join(file)).unwrap();
+        let summary = analyze(root, cli, db, log).await.unwrap();
+        // Replay the actual CLI stages in tests/analysis-progress.mjs.
+        let trace = serde_json::json!({
+            "beforeError": before_error,
+            "failure": failure.to_string(),
+            "retry": stages.take(),
+            "summary": summary,
+        });
+        println!("analysis-trace {trace}");
+        assert_eq!(summary.events, 5);
     }
 
     #[tokio::test]

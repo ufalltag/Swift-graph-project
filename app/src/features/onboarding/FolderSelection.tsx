@@ -6,12 +6,16 @@
 //
 
 import { useState, type ReactNode } from "react";
+import { AnalysisStatus, type AnalysisState } from "./AnalysisStatus";
 import { Button, TextField } from "../../design-system/controls";
 import { Inline, Section, Stack } from "../../design-system/layout";
 import styles from "./Onboarding.module.css";
 
 type Props = {
   folder: string;
+  state: AnalysisState;
+  report: string;
+  warnings: string[];
   busy: boolean;
   api: boolean;
   choose: (path?: string) => void;
@@ -21,15 +25,19 @@ type Props = {
   children: ReactNode;
 };
 
-export function FolderSelection({ folder, busy, api, choose, analyze, navigation, connection, children }: Props) {
+export function FolderSelection({
+  state, report, warnings, folder, busy, api, choose, analyze, navigation, connection, children,
+}: Props) {
   const [editing, setEditing] = useState(false);
   return <main className={styles.screen}>
     <Stack className={styles.content} gap="section">
       <Inline className={styles.navigation}>{navigation}</Inline>
       <Section>
         <h1>{folder ? "Анализ проекта" : "Выберите проект"}</h1>
-        <p>{folder ? "Проверьте путь и нажмите «Анализ», чтобы начать обработку." :
-          "Выберите папку с исходным кодом Swift. Анализ запускается отдельно."}</p>
+        {state.kind !== "idle" || report || warnings.length
+          ? <AnalysisStatus state={state} report={report} warnings={warnings}/>
+          : <p>{folder ? "Проверьте путь и нажмите «Анализ», чтобы начать обработку." :
+            "Выберите папку с исходным кодом Swift. Анализ запускается отдельно."}</p>}
       </Section>
       <Section gap="group">
         {folder && <output className={styles.path} aria-label="Папка проекта">{folder}</output>}
@@ -38,9 +46,11 @@ export function FolderSelection({ folder, busy, api, choose, analyze, navigation
             onClick={() => { setEditing(false); choose(); }}>
             {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
           </Button>
-          {folder && <Button className={styles.primary} disabled={busy || editing} onClick={analyze}>Анализ</Button>}
+          {folder && <Button className={styles.primary} disabled={busy || editing} onClick={analyze}>
+            {state.kind === "failed" ? "Повторить анализ" : "Анализ"}
+          </Button>}
         </Inline>
-        <details open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
+        <details inert={busy} open={editing} onToggle={event => setEditing(event.currentTarget.open)}>
           <summary>Указать путь к папке…</summary>
           {editing && <form onSubmit={event => {
             event.preventDefault();

@@ -30,7 +30,7 @@ main.screen {
 .actions { flex-wrap: wrap }
 .screen button { width: auto }
 .screen button.primary { background: var(--active); color: var(--accent) }
-.screen button.primary:hover { text-decoration: underline }
+.screen button.primary:enabled:hover { text-decoration: underline }
 .screen button:enabled:is(:hover, :active) { background: var(--active); color: var(--accent) }
 .screen .path {
   margin: 0;
@@ -40,5 +40,9 @@ main.screen {
   user-select: text;
 }
 .screen summary { cursor: pointer; color: var(--accent); font: var(--type-panel) }
+.screen details[inert] > summary { color: var(--muted) }
 .screen details[open] > summary { margin-bottom: var(--content-gap) }
 .screen .tools { border-top: var(--divider); padding-top: var(--group-gap) }
+.progress { justify-content: space-between; flex-wrap: wrap }
+.progress [role="timer"] { white-space: nowrap; font-variant-numeric: tabular-nums }
+.warning { color: var(--warning) }

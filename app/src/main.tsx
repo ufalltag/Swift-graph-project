@@ -10,6 +10,7 @@ import ReactDOM from "react-dom/client";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { desktop } from "./services/desktop";
 import { AgentConnection } from "./features/onboarding/AgentConnection";
+import type { AnalysisState } from "./features/onboarding/AnalysisStatus";
 import { FolderSelection } from "./features/onboarding/FolderSelection";
 import { Button } from "./design-system/controls";
 import { Inline, Stack } from "./design-system/layout";
@@ -37,6 +38,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
   const [navigating, setNavigating] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [analysis, setAnalysis] = useState<AnalysisState>({ kind: "idle" });
   const [report, setReport] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,6 +83,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
 
   async function closeSnapshot() {
     setSummary(null);
+    setAnalysis({ kind: "idle" });
     setReport("");
     if (api) return;
     setSnapshot(null);
@@ -97,6 +100,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
         const choices = await desktop.openSnapshots();
         if (!choices) return;
         setFolder("");
+        setAnalysis({ kind: "idle" });
         setSummary(null);
         setSnapshots(choices);
         id = choices[0][0];
@@ -148,13 +152,20 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
   async function analyze() {
     if (!agent || !folder || busy || analyzing.current) return;
     analyzing.current = true;
+    const started = performance.now();
+    let saved = false;
     setBusy(true);
     setError("");
     try {
-      await closeSnapshot();
+      const closing = closeSnapshot();
+      setAnalysis({ kind: "running", started });
+      setReport("Подготовка к анализу…");
+      await closing;
       setReport("Проверяем подключение…");
       const result = await desktop.analyze(folder, !api, setReport);
+      saved = true;
       setSummary(result);
+      setReport("Снимок сохранён.");
       await startup.remember({ snapshot: result.snapshot, local: true }).catch(reason => setError(String(reason)));
       if (!result.events) {
         setReport("События для описания не найдены.");
@@ -167,9 +178,14 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
       }
       await generate(result.snapshot);
     } catch (reason) {
-      setReport("");
-      setError(String(reason));
+      if (!saved) {
+        setAnalysis({ kind: "failed", reason: String(reason) });
+      } else {
+        setReport("Снимок сохранён. Не удалось завершить подготовку описаний.");
+        setError(String(reason));
+      }
     } finally {
+      if (saved) setAnalysis({ kind: "idle" });
       analyzing.current = false;
       setBusy(false);
     }
@@ -217,7 +233,8 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
   }} />;
 
   return (
-    <FolderSelection folder={folder} api={api} busy={busy} choose={chooseProject} analyze={analyze}
+    <FolderSelection state={analysis} report={report} warnings={summary?.warnings ?? []}
+      folder={folder} api={api} busy={busy} choose={chooseProject} analyze={analyze}
       navigation={<>
         <ProjectSwitcher disabled={busy}/>
         <Button disabled={busy} onClick={() => void showExample().catch(e => setError(String(e)))}>Открыть пример</Button>
@@ -226,7 +243,6 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
         <Button disabled={busy} onClick={changeConnection}>Сменить подключение</Button>
         {!api && <Button disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</Button>}
       </>}>
-      {report && <div role="status">{report}</div>}
       {error && <p role="alert">{error}</p>}
       <Stack className={styles.tools}>
         <Inline>
@@ -240,10 +256,6 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
             {summary && <div className="result">
               <strong>Сохранён снимок № {summary.snapshot}</strong>
               <div>Файлов {summary.files} · Переходов {summary.transitions} · Событий {summary.events}</div>
-              {summary.warnings.length > 0 && <details>
-                <summary>Неполный индекс · Предупреждений {summary.warnings.length}</summary>
-                {summary.warnings.map((message, i) => <p key={i}>{message}</p>)}
-              </details>}
             </div>}
             {api ? <>
               <Button disabled={busy} onClick={openChat}>Чат по снимку…</Button>
