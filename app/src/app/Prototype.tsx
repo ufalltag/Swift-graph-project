@@ -12,10 +12,17 @@ import { libraryScenarios } from "../demo/library";
 import { Section, Stack } from "../design-system/layout";
 import "../design-system/tokens/index.css";
 import { AppShell, ScenarioRow } from "./AppShell";
+import { useNavigation, useWorkspaceView } from "./useNavigation";
 import styles from "./Prototype.module.css";
 
 function Prototype() {
-  const [scenario, select] = useState(libraryScenarios.find(item => item.id === "favorites")!);
+  const nav = useNavigation("favorites");
+  const view = useWorkspaceView(nav, true);
+  const scenario = libraryScenarios.find(item => item.id === nav.current.entry)!;
+  const selected = nav.current.selection?.step ?? scenario.steps[0].id;
+  const expanded = nav.current.view.expanded;
+  const choice = scenario.steps.find(step => step.next.length > 1);
+  const showBranches = expanded.includes("branches");
   const [query, search] = useState("");
   const [opener, explain] = useState<HTMLElement>();
   const current = useRef<HTMLButtonElement>(null);
@@ -24,9 +31,8 @@ function Prototype() {
     flushSync(() => search(""));
     current.current?.focus();
   }
-  const first = scenario.steps[0];
   return <div className={styles.prototype}>
-    <AppShell sidebar={{
+    <AppShell documentRef={view.documentRef} sidebar={{
       title: <Menu label="Библиотека" value="library" options={[
         { id: "library", label: "Пример проекта" },
       ]} onChange={clear}/>,
@@ -34,12 +40,12 @@ function Prototype() {
         value={query} onChange={event => search(event.target.value)}
         onKeyDown={event => {
           if (event.key === "Escape") { event.preventDefault(); clear(); }
-          if (event.key === "Enter" && items.length) select(items[0]);
+          if (event.key === "Enter" && items.length) view.visit(items[0].id);
         }}/>,
       content: <Section><small>Сценарии</small><ul>
         {items.map(item => <ScenarioRow key={item.id} current={item === scenario}>
           <button ref={item === scenario ? current : undefined} className={styles.scenario}
-            onClick={() => select(item)}>{item.title}</button>
+            onClick={() => view.visit(item.id)}>{item.title}</button>
         </ScenarioRow>)}
       </ul>
         {!items.length && <p role="status">Сценарии не найдены</p>}
@@ -54,7 +60,24 @@ function Prototype() {
     }} toolbar={<strong>Шаги</strong>} question={<small>В примере отправка вопросов отключена</small>}>
       <Stack gap="section">
         <Section><h1>{scenario.title}</h1><p>{scenario.summary}</p></Section>
-        <Section><h2>{first.title}</h2><p>{first.detail}</p></Section>
+        {scenario.steps.map(step => {
+          const branch = choice?.next.find(edge => edge.to === step.id);
+          if (branch && !showBranches) return null;
+          const open = expanded.includes(step.id);
+          return <Section key={step.id} className={branch ? styles.branch : undefined}>
+            {branch && <small>{branch.condition}</small>}
+            <h2><button className={styles.step} aria-expanded={open} data-focus={step.id}
+              aria-current={selected === step.id ? "step" : undefined}
+              onClick={() => { nav.select({ step: step.id }); nav.toggle(step.id); }}>
+              {step.title}<span aria-hidden="true">{open ? "−" : "+"}</span>
+            </button></h2>
+            {open && <p>{step.detail}</p>}
+            {step === choice && <Button aria-expanded={showBranches} onClick={() => {
+              if (showBranches && choice.next.some(edge => edge.to === selected)) nav.select({ step: step.id });
+              nav.toggle("branches");
+            }}>{showBranches ? "Скрыть варианты" : "Показать оба варианта"}</Button>}
+          </Section>;
+        })}
       </Stack>
     </AppShell>
   </div>;

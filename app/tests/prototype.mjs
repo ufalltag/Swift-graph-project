@@ -69,6 +69,24 @@ try {
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: titles[0] }).click();
       console.log("sidebar: mouse, keyboard, clear, resize, selection, project OK");
+      await page.setViewportSize({ width: 980, height: 580 });
+      await page.getByRole("button", { name: "Показать оба варианта" }).click();
+      for (const [id, label, title] of [
+        ["add", "Нет", "Приложение добавляет статью"],
+        ["remove", "Да", "Приложение убирает статью из избранного"],
+        ["icon", "", "Значок обновляется"],
+      ]) {
+        const step = page.getByRole("button", { name: title, exact: true });
+        assert.equal(await step.count(), 1);
+        if (label) assert.ok((await step.locator("../..").innerText()).startsWith(label));
+        await step.scrollIntoViewIfNeeded();
+        const before = (await step.boundingBox()).y;
+        await step.click();
+        assert.equal(await step.getAttribute("aria-expanded"), "true");
+        assert.equal(await step.getAttribute("data-focus"), id);
+        assert.equal((await step.boundingBox()).y, before);
+      }
+      console.log("branches: add, remove, one icon, header shift 0 px");
     } else {
       await page.getByRole("heading", { name: "Codex CLI" }).waitFor();
       assert.equal(await page.getByText("Пример проекта").count(), 0);

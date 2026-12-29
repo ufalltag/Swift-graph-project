@@ -27,3 +27,24 @@
 }
 .scenario:hover { text-decoration: underline }
 .scenario:focus-visible { outline: var(--focus-ring) }
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--content-gap);
+  width: 100%;
+  min-height: var(--control-height);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+}
+.step[aria-current], .step span { color: var(--accent) }
+.step:hover { text-decoration: underline }
+.step:focus-visible { outline: var(--focus-ring) }
+.branch {
+  border-inline-start: var(--divider);
+  padding-inline-start: var(--group-gap);
+}
