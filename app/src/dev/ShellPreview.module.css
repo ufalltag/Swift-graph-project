@@ -42,7 +42,7 @@
 .question input::placeholder { color: var(--ink); opacity: 1 }
 .preview:has(dialog[open]) .intro {
   --visible: calc(100cqw - var(--inspector-width) - var(--page-inset));
-  mask-image: linear-gradient(to right, black calc(var(--visible) - var(--toolbar-height)), transparent var(--visible));
+  mask-image: linear-gradient(to right, var(--ink) calc(var(--visible) - var(--toolbar-height)), transparent var(--visible));
 }
 .path {
   --dot: var(--space-3);
