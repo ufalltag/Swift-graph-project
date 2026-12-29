@@ -6,14 +6,10 @@
 //
 
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import type { DesktopProject } from "./domain/desktop";
+import type { Proof } from "./domain/project";
 import { certainty, fullName, kinds, symbols, targetName, type Link, type Names, type SymbolInfo } from "./Graph";
 
-type Location = { file: string; start_byte: number; end_byte: number; revision: string };
-type Proof = {
-  location: Location; evidence: { kind: string; detail: string; location: Location }[];
-  source: { error: string } | { text: string; line: number };
-};
 const evidenceNames: Record<string, string> = {
   index: "Индекс Swift", syntax: "Синтаксис", receiver_binding: "Привязка получателя",
   protocol_conformance: "Соответствие протоколу", api_contract: "Контракт API",
@@ -21,18 +17,18 @@ const evidenceNames: Record<string, string> = {
   await: "Ожидание", after_await: "После await", guard_passed: "Условие guard",
   if_true: "Ветка if", if_false: "Ветка else", switch_case: "Ветка switch",
 };
-type Actions = { rid: number; names: Names; focus: (node: string) => void; inspect: (link: Link) => void };
+type Actions = { reader: DesktopProject; names: Names; focus: (node: string) => void; inspect: (link: Link) => void };
 
-function Evidence({ rid, edge }: { rid: number; edge: number }) {
+function Evidence({ reader, edge }: { reader: DesktopProject; edge: number }) {
   const [proof, setProof] = useState<Proof>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
-    invoke<Proof>("inspect_edge", { rid, edge }).then(
+    reader.inspectEdge(edge).then(
       p => { if (current) setProof(p); }, e => { if (current) setError(String(e)); });
     return () => { current = false; };
-  }, [rid, edge, attempt]);
+  }, [reader, edge, attempt]);
   if (error) return <p role="alert">{error}</p>;
   if (!proof) return <p role="status">Проверяем исходник…</p>;
   const { source, location, evidence } = proof;
@@ -53,7 +49,7 @@ function Evidence({ rid, edge }: { rid: number; edge: number }) {
   </>;
 }
 
-export function Inspector({ edge, rid, names, focus }: Actions & { edge: Link }) {
+export function Inspector({ edge, reader, names, focus }: Actions & { edge: Link }) {
   const target = edge.target;
   const external = target.kind === "resolved" ? names.get(target.node)?.api : undefined;
   return <aside className="inspector" aria-label="Инспектор перехода">
@@ -67,17 +63,17 @@ export function Inspector({ edge, rid, names, focus }: Actions & { edge: Link })
     </div>
     {edge.preferred && <p>{edge.preferred}</p>}
     {external && <p>{external.summary}<br /><small>{external.sdk} · {external.path}:{external.line}</small></p>}
-    <Evidence key={edge.id} rid={rid} edge={edge.id} />
+    <Evidence key={edge.id} reader={reader} edge={edge.id} />
   </aside>;
 }
 
 type Calls = { incoming: Link[]; outgoing: Link[] };
-export function Callers({ node, rid, names, focus, inspect, chat }: Actions & { node: SymbolInfo; chat: () => void }) {
+export function Callers({ node, reader, names, focus, inspect, chat }: Actions & { node: SymbolInfo; chat: () => void }) {
   const [calls, setCalls] = useState<Calls>();
   const [error, setError] = useState("");
   useEffect(() => {
-    invoke<Calls>("node_calls", { rid, node: node.id }).then(setCalls, e => setError(String(e)));
-  }, [rid, node.id]);
+    reader.nodeCalls(node.id).then(setCalls, e => setError(String(e)));
+  }, [reader, node.id]);
   return <aside className="inspector" aria-label="Связи узла">
     <h2>{symbols[node.kind]} · {node.id}</h2>
     <code className="signature">{fullName(node, names)}</code>

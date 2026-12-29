@@ -5,15 +5,9 @@
 //  Created by Fayrushin Tagir on 2026-12-13.
 //
 
+import type { Counts, Sample } from "./domain/desktop";
 export type Mode = "chat" | "description";
-type Counts = { inputTokens: number | null; outputTokens: number | null };
-export type Sample = {
-  turn: string;
-  model: string;
-  thread?: string;
-  status?: string;
-  usage?: { total?: Counts | null } | null;
-};
+export type { Sample } from "./domain/desktop";
 type Row = Counts & { mode: Mode; model: string; turns: number; partial: boolean };
 
 function count(value: unknown) {

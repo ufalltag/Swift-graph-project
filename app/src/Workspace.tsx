@@ -6,7 +6,7 @@
 //
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import type { DesktopProject } from "./domain/desktop";
 import { Chat, type Project } from "./Chat";
 import type { Viewport, XYPosition } from "@xyflow/react";
 import { Graph, type Camera, type Link, type Names } from "./Graph";
@@ -15,12 +15,12 @@ import { Logic, StepInspector, type Explanation } from "./Logic";
 import "./workspace.css";
 
 export type Entry = { id: string; title: string; summary: string };
-type Props = { sidebar: boolean; toggleSidebar: () => void; entry: Entry; rid: number; names: Names; codex: boolean; project: Project; back: () => void };
+type Props = { sidebar: boolean; toggleSidebar: () => void; entry: Entry; reader: DesktopProject; names: Names; codex: boolean; project: Project; back: () => void };
 type Selection = { node: string } | { edge: Link };
 type View = { root: string; selection?: Selection; expanded: boolean; restore?: Viewport };
 
-function NodeChat({ rid, project, codex, subject, close }: {
-  rid: number; project: Project; codex: boolean; subject: string; close: () => void;
+function NodeChat({ reader, project, codex, subject, close }: {
+  reader: DesktopProject; project: Project; codex: boolean; subject: string; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -30,28 +30,28 @@ function NodeChat({ rid, project, codex, subject, close }: {
     return () => element.close();
   }, []);
   return <dialog ref={dialog} onCancel={e => e.preventDefault()} className="node-chat">
-    <Chat context={{ rid, subject }} project={project} close={close} codex={codex} />
+    <Chat context={{ reader, subject }} project={project} close={close} codex={codex} />
   </dialog>;
 }
 
-function useExplanation(rid: number, entry: string, codex: boolean) {
+function useExplanation(reader: DesktopProject, entry: string, codex: boolean) {
   const [code, setCode] = useState(false);
   const [value, setValue] = useState<Explanation | null>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   useEffect(() => {
     let active = true;
-    invoke<Explanation | null>("saved_actions", { rid, entry }).then(
+    reader.savedActions(entry).then(
       result => { if (active) setValue(result ?? null); },
       reason => { if (active) { setError(String(reason)); setValue(null); } });
     return () => { active = false; };
-  }, [rid, entry]);
+  }, [reader, entry]);
 
   async function generate() {
     setPending(true);
     setError("");
     try {
-      setValue(await invoke<Explanation>("generate_actions", { rid, entry, codex }));
+      setValue(await reader.generateActions(entry, codex));
       setCode(false);
     }
     catch (reason) { setError(String(reason)); }
@@ -87,8 +87,8 @@ function Actions({ state, codex, focus, count }: {
   </section>;
 }
 
-export function Workspace({ sidebar, toggleSidebar, rid, names, entry, codex, project, back }: Props) {
-  const state = useExplanation(rid, entry.id, codex);
+export function Workspace({ sidebar, toggleSidebar, reader, names, entry, codex, project, back }: Props) {
+  const state = useExplanation(reader, entry.id, codex);
   const logic = state.value && !state.code;
   const [showInspector, setShowInspector] = useState(true);
   const [selected, setSelected] = useState<string>();
@@ -112,15 +112,15 @@ export function Workspace({ sidebar, toggleSidebar, rid, names, entry, codex, pr
     title.current?.focus();
     let current = true;
     setError("");
-    invoke<{ edges: Link[] }>("scenario_steps", { rid, entry: root }).then(
+    reader.scenarioSteps(root).then(
       result => {
         if (!current) return;
-        setGraph({ root, edges: result.edges });
-        if (root === entry.id) setScenario(result.edges);
+        setGraph({ root, edges: result });
+        if (root === entry.id) setScenario(result);
       },
       e => { if (current) setError(String(e)); });
     return () => { current = false; };
-  }, [root, rid, entry.id]);
+  }, [root, reader, entry.id]);
   useEffect(() => {
     // Removing the focused inspector row or branch must not strand shortcuts on the document.
     if (document.activeElement === document.body) title.current?.focus({ preventScroll: true });
@@ -168,7 +168,7 @@ export function Workspace({ sidebar, toggleSidebar, rid, names, entry, codex, pr
     setBusy(true);
     setError("");
     try {
-      await invoke("open_node_chat", { rid, codex });
+      await reader.openNodeChat(codex);
       setChat(subject.slice(0, 800));
     } catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
@@ -177,7 +177,7 @@ export function Workspace({ sidebar, toggleSidebar, rid, names, entry, codex, pr
     setChat("");
     if (!codex) return;
     setBusy(true);
-    try { await invoke("close_node_chat", { rid }); }
+    try { await reader.closeNodeChat(); }
     catch (e) { setError(String(e)); }
     finally { setBusy(false); }
   }
@@ -192,7 +192,7 @@ export function Workspace({ sidebar, toggleSidebar, rid, names, entry, codex, pr
     const target = canvas.current?.querySelector<HTMLButtonElement>(`[data-step="${CSS.escape(id)}"]`);
     target?.focus({ preventScroll: true });
   }
-  const actions = { rid, names, focus, inspect };
+  const actions = { reader, names, focus, inspect };
   const showCode = state.value !== undefined && !logic;
   return <div className={(showCode && showInspector) || step ? "workspace" : "workspace wide"} onKeyDown={e => {
     if (chat || busy) return;
@@ -288,6 +288,6 @@ export function Workspace({ sidebar, toggleSidebar, rid, names, entry, codex, pr
       : <Callers key={node ?? root} {...actions} node={names.get(node ?? root)!} chat={() => {
           if (!busy) void openChat(node ?? root);
         }} />)}
-    {chat && <NodeChat project={project} rid={rid} subject={chat} codex={codex} close={closeChat} />}
+    {chat && <NodeChat project={project} reader={reader} subject={chat} codex={codex} close={closeChat} />}
   </div>;
 }

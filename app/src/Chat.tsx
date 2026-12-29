@@ -6,11 +6,11 @@
 //
 
 import { useEffect, useRef, useState } from "react";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { desktop } from "./services/desktop";
+import type { DesktopProject, Reply, Project, Update } from "./domain/desktop";
+import { record } from "./tokenUsage";
 
-import { record, type Sample } from "./tokenUsage";
-
-export type Project = { snapshot: number; root: string };
+export type { Project } from "./domain/desktop";
 const headings = {
   affected: "Затронутые места",
   dependencies: "Зависимости",
@@ -26,21 +26,9 @@ const certainty = {
   possible: "Возможная цель",
   unresolved: "Цель неизвестна",
 };
-type Reply = {
-  assessment: Record<keyof typeof headings, string>;
-  sources: {
-    reference: number;
-    location: { file: string };
-    line: number;
-    code: string;
-    certainty: keyof typeof certainty;
-  }[];
-};
 type Turn = Reply & { question: string };
 
-type Update = { delta?: string; item?: string; tool?: string; summary?: Sample };
-
-type Context = { rid: number; subject: string };
+type Context = { reader: DesktopProject; subject: string };
 
 export function Chat({ project, close, codex, context }: {
   project: Project; codex: boolean; close: () => void; context?: Context;
@@ -67,7 +55,7 @@ export function Chat({ project, close, codex, context }: {
   async function stop() {
     setStopping(true);
     try {
-      await invoke("interrupt_codex");
+      await desktop.interrupt();
     } catch (reason) {
       setError(String(reason));
       setStopping(false);
@@ -86,9 +74,8 @@ export function Chat({ project, close, codex, context }: {
     setError("");
     try {
       const askCodex = () => {
-        const stream = new Channel<Update>();
         let item: string | undefined;
-        stream.onmessage = update => {
+        const receive = (update: Update) => {
           if (update.summary) {
             try { record(localStorage, update.summary); }
             catch { setError("Не удалось сохранить расход Codex."); }
@@ -101,12 +88,12 @@ export function Chat({ project, close, codex, context }: {
             setDraft(previous => (reset ? "" : previous) + update.delta);
           }
         };
-        return invoke<Reply>("ask_codex", { question: prompt, stream, rid: context?.rid });
+        return (context?.reader ?? desktop).askCodex(prompt, receive);
       };
       const askApi = () => {
         const history = turns.slice(-2).map(({ question, assessment }) =>
           JSON.stringify({ question, assessment })).join("\n").slice(-6000);
-        return invoke<Reply>("ask_change", { question: prompt, history });
+        return desktop.askChange(prompt, history);
       };
       const reply = await (codex ? askCodex() : askApi());
       setTurns([...turns, { question, ...reply }]);

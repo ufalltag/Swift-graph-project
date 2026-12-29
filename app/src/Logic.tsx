@@ -9,13 +9,8 @@ import { targetName, type Link, type Names } from "./Graph";
 import { useMemo } from "react";
 import { Network, type NetworkProps, type Vertex } from "./Network";
 
-type Step = { id: string; title: string; nodes: string[]; operations: number[] };
-type Transition = { edge: number; from: string; to: string | null; condition: string };
-type Choice = { at: string; alternatives: number[]; continuation: number | null };
-export type Explanation = {
-  draft: { start: string; steps: Step[]; transitions: Transition[]; choices: Choice[]; boundary: string };
-  status: Record<number, { path: "possible" | "established" | "unresolved" }>;
-};
+import type { Step, Transition, Explanation } from "./domain/project";
+export type { Explanation } from "./domain/project";
 
 export function StepInspector({ value, step, edges, names, open, close }: {
   value: Explanation; step: Step; edges: Link[]; names: Names;

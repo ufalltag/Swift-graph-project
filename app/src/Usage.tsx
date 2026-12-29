@@ -6,11 +6,9 @@
 //
 
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { desktop } from "./services/desktop";
+import type { Limit, Window } from "./domain/desktop";
 import { importLog, totals } from "./tokenUsage";
-
-type Window = { usedPercent: number; resetsAt: number | null; windowDurationMins: number | null };
-type Limit = { limitId: string | null; primary: Window | null; secondary: Window | null; rateLimitReachedType: string | null };
 
 function period(minutes: number | null) {
   if (!minutes) return "Период неизвестен";
@@ -39,7 +37,7 @@ export function Usage({ close }: { close: () => void }) {
   async function refresh() {
     setError("");
     setLimits(null);
-    try { setLimits(await invoke<Limit[]>("codex_limits")); }
+    try { setLimits(await desktop.limits()); }
     catch (reason) { setError(String(reason)); setLimits([]); }
   }
   useEffect(() => { void refresh(); }, []);

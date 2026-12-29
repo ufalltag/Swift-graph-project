@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-14.
 //
 
+import type { Link, SymbolInfo } from "./domain/project";
 import { useMemo } from "react";
 import { Network, type NetworkProps, type Connection, type Vertex } from "./Network";
 export type { Camera } from "./Network";
@@ -20,15 +21,7 @@ export const symbols = {
   protocol: "Протокол", extension: "Расширение", event: "Событие", closure: "Замыкание",
   external_operation: "Внешний API", loop_header: "Цикл", loop_body: "Тело цикла",
 };
-export type SymbolInfo = {
-  id: string; name: string; kind: keyof typeof symbols; module: string; parent?: string; file?: string;
-  api?: { summary: string; sdk: string; path: string; line: number };
-};
-export type Link = {
-  id: number; source: string;
-  target: { kind: "resolved"; node: string } | { kind: "unresolved"; reference: string; reason: string };
-  kind: keyof typeof kinds; certainty: keyof typeof certainty; external: boolean; preferred?: string;
-};
+export type { Link, SymbolInfo } from "./domain/project";
 export type Names = Map<string, SymbolInfo>;
 export function fullName(info: SymbolInfo, names: Names) {
   const parent = info.parent && names.get(info.parent);

@@ -6,20 +6,14 @@
 //
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke, Resource } from "@tauri-apps/api/core";
+import type { DesktopProject } from "./domain/desktop";
+import { nativeProjects } from "./services/projects";
+import type { Catalog, Item } from "./domain/project";
 import { Workspace, type Entry } from "./Workspace";
 import { ProjectTree } from "./ProjectTree";
-import type { SymbolInfo, Names } from "./Graph";
+import type { Names } from "./Graph";
 import "./navigator.css";
 
-type Catalog = {
-  rid: number;
-  snapshot: number;
-  snapshots: [number, string][];
-  events: string[];
-  modules: Record<string, string | null>;
-};
-type Item = { id: string; event: string; title: string; summary: string; modules: string[] };
 function moduleLabels(modules: Catalog["modules"]) {
   const labels = new Map<string, string>();
   const used = new Set<string>();
@@ -35,7 +29,7 @@ function moduleLabels(modules: Catalog["modules"]) {
   return labels;
 }
 
-function Results({ catalog, codex }: { catalog: Catalog; codex: boolean }) {
+function Results({ catalog, codex }: { catalog: DesktopProject; codex: boolean }) {
   const [query, setQuery] = useState("");
   const [module, setModule] = useState("");
   const [event, setEvent] = useState("");
@@ -49,25 +43,25 @@ function Results({ catalog, codex }: { catalog: Catalog; codex: boolean }) {
   const search = useRef<HTMLInputElement>(null);
   const rows = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLButtonElement | null>(null);
-  const { rid, modules, events } = catalog;
+  const { modules, events } = catalog;
   const labels = useMemo(() => moduleLabels(modules), [modules]);
   useEffect(() => {
-    invoke<SymbolInfo[]>("project_tree", { rid }).then(
+    catalog.projectTree().then(
       list => setNames(new Map(list.map(n => [n.id, n]))),
       e => setTreeError(String(e)));
-  }, [rid]);
+  }, [catalog]);
   const pending = useRef<"ArrowDown" | "Enter" | null>(null);
 
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
-      invoke<Item[]>("search_scenarios", { rid, query }).then(
+      catalog.search(query).then(
         result => { if (active) setItems(result); },
         reason => { if (active) setError(String(reason)); },
       );
     }, query ? 120 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [rid, query]);
+  }, [catalog, query]);
 
   useEffect(() => {
     if (!opened && !tree) (previous.current?.isConnected ? previous.current : search.current)?.focus();
@@ -151,7 +145,7 @@ function Results({ catalog, codex }: { catalog: Catalog; codex: boolean }) {
         </div>
       </section>
     </div>
-    {opened && names && <Workspace sidebar={sidebar} toggleSidebar={() => setSidebar(!sidebar)} key={opened.id} rid={rid} names={names} entry={opened} codex={codex}
+    {opened && names && <Workspace sidebar={sidebar} toggleSidebar={() => setSidebar(!sidebar)} key={opened.id} reader={catalog} names={names} entry={opened} codex={codex}
       project={{ snapshot: catalog.snapshot, root: catalog.snapshots.find(([id]) => id === catalog.snapshot)![1] }}
       back={() => setOpened(undefined)} />}
   </div>;
@@ -161,13 +155,13 @@ type Props = { codex: boolean; local: boolean; initial: number | null; close: ()
 
 export function Navigator({ codex, local, initial, close }: Props) {
   const [snapshot, setSnapshot] = useState(initial);
-  const [catalog, setCatalog] = useState<Catalog>();
+  const [catalog, setCatalog] = useState<DesktopProject>();
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    let resource: Resource | undefined;
-    invoke<Catalog>("open_navigator", { local, snapshot }).then(result => {
-      resource = new Resource(result.rid);
+    let resource: DesktopProject | undefined;
+    nativeProjects.openProject({ local, snapshot }).then(result => {
+      resource = result;
       if (active) setCatalog(result);
       else void resource.close();
     }, reason => { if (active) setError(String(reason)); });

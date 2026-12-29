@@ -100,7 +100,11 @@ function ShellPreview() {
 
 if (import.meta.env.DEV) {
   const root = createRoot(document.getElementById("root")!);
-  if (new URLSearchParams(location.search).has("navigation")) {
+  const params = new URLSearchParams(location.search);
+  if (params.has("proof")) {
+    void Promise.all([import("./ProofPreview"), import("../demo/projects")])
+      .then(([{ ProofPreview }, { demoProjects }]) => root.render(<ProofPreview service={demoProjects}/>));
+  } else if (params.has("navigation")) {
     void import("./NavigationPreview").then(({ NavigationPreview }) => root.render(<NavigationPreview/>));
   } else root.render(<ShellPreview/>);
 }

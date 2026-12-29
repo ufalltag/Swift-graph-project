@@ -7,7 +7,8 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { desktop } from "./services/desktop";
+import type { CodexStatus, Summary } from "./domain/desktop";
 import { Chat, type Project } from "./Chat";
 import { Usage } from "./Usage";
 import { record, type Sample } from "./tokenUsage";
@@ -23,11 +24,6 @@ const messages = {
   incompatible: "Эта версия Codex CLI несовместима с Swift Graph. Обновите Codex через менеджер установки. Для Homebrew выполните brew upgrade --cask codex.",
   unavailable: "Не удалось проверить Codex. Выполните codex --version и codex login status в Терминале и повторите проверку.",
 };
-
-type CodexStatus = { version: string | null; state: keyof typeof messages };
-
-type Summary = { snapshot: number; files: number; events: number; transitions: number; warnings: string[] };
-type Descriptions = { created: number; skipped: number; failures: [string, string][] };
 
 const preference = "codexSelected";
 
@@ -53,7 +49,7 @@ function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () 
     setError("");
     try {
       const restore = localStorage.getItem(preference) === "true";
-      const result = await invoke<CodexStatus>("codex_status", { restore });
+      const result = await desktop.status(restore);
       if (restore && result.state === "chatGpt") {
         connected();
         return;
@@ -72,7 +68,7 @@ function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () 
     setCancelled(false);
     setPhase("connecting");
     try {
-      if (await invoke<boolean>("connect_codex")) {
+      if (await desktop.connectCodex()) {
         localStorage.setItem(preference, "true");
         connected();
       } else {
@@ -88,7 +84,7 @@ function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () 
   async function cancel() {
     setPhase("cancelling");
     try {
-      await invoke("cancel_codex_login");
+      await desktop.cancelLogin();
     } catch {
       setError("Не удалось отменить вход. Повторите попытку.");
       setPhase("connecting");
@@ -140,7 +136,7 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      setConnected(await invoke<boolean>("connect_agent", { key }));
+      setConnected(await desktop.connectAgent(key));
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -157,7 +153,7 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      const path = directory ?? await invoke<string | null>("choose_project", { codex: !api });
+      const path = directory ?? await desktop.chooseProject(!api);
       if (path) {
         await closeSnapshot();
         setFolder(path);
@@ -182,7 +178,7 @@ function App() {
     setSnapshot(null);
     setPreviewWarning("");
     setSnapshots([]);
-    await invoke("close_snapshot");
+    await desktop.closeSnapshot();
   }
 
   async function openSnapshot(id?: number) {
@@ -190,7 +186,7 @@ function App() {
     setError("");
     try {
       if (id === undefined) {
-        const choices = await invoke<[number, string][] | null>("open_snapshots");
+        const choices = await desktop.openSnapshots();
         if (!choices) return;
         setFolder("");
         setSummary(null);
@@ -200,7 +196,7 @@ function App() {
       setReport("");
       setSnapshot(null);
       setPreviewWarning("");
-      const warning = await invoke<string | null>("select_snapshot", { snapshot: id });
+      const warning = await desktop.selectSnapshot(id);
       setPreviewWarning(warning ?? "");
       setSnapshot(id);
     } catch (reason) {
@@ -229,14 +225,13 @@ function App() {
 
   async function generate(id: number) {
     setReport("Создаём описания сценариев…");
-    const stream = new Channel<Sample>();
-    stream.onmessage = entry => {
+    const receive = (entry: Sample) => {
       try { record(localStorage, entry); }
       catch { setError("Не удалось сохранить расход Codex."); }
     };
     const result = api
-      ? await invoke<Descriptions>("describe_scenarios", { snapshot: id })
-      : await invoke<Descriptions>("describe_codex", { stream });
+      ? await desktop.describeScenarios(id)
+      : await desktop.describeCodex(receive);
     setReport(`Создано описаний ${result.created} · Уже было ${result.skipped} · Ошибок ${result.failures.length}`);
     if (result.failures.length) setError(result.failures[0][1]);
   }
@@ -248,11 +243,7 @@ function App() {
     try {
       await closeSnapshot();
       setReport("Проверяем подключение…");
-      const progress = new Channel<string>();
-      let reading = true;
-      progress.onmessage = stage => { if (reading) setReport(stage); };
-      const result = await invoke<Summary>("analyze_project", { folder, codex: !api, progress })
-        .finally(() => { reading = false; });
+      const result = await desktop.analyze(folder, !api, setReport);
       setSummary(result);
       if (!result.events) {
         setReport("События для описания не найдены.");
@@ -260,7 +251,7 @@ function App() {
       }
       if (!api) {
         setReport("Подключаем Codex к снимку…");
-        await invoke("select_snapshot", { snapshot: result.snapshot, local: true });
+        await desktop.selectSnapshot(result.snapshot, true);
         setSnapshot(result.snapshot);
       }
       await generate(result.snapshot);
@@ -286,7 +277,7 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      setProject(await invoke<Project | null>("open_chat"));
+      setProject(await desktop.openChat());
     } catch (reason) {
       setError(String(reason));
     } finally {
