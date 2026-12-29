@@ -6,7 +6,8 @@
 //
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DesktopProject } from "./domain/desktop";
+import { AnalysisWarnings, EmptyResult } from "./features/onboarding/AnalysisResult";
+import type { DesktopProject, Summary } from "./domain/desktop";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { startup } from "./services/startup";
 import { nativeProjects } from "./services/projects";
@@ -31,7 +32,7 @@ function moduleLabels(modules: Catalog["modules"]) {
   return labels;
 }
 
-function Results({ catalog, codex }: { catalog: DesktopProject; codex: boolean }) {
+function Results({ catalog, codex, close }: { catalog: DesktopProject; codex: boolean; close: () => void }) {
   const [query, setQuery] = useState("");
   const [module, setModule] = useState("");
   const [event, setEvent] = useState("");
@@ -77,6 +78,7 @@ function Results({ catalog, codex }: { catalog: DesktopProject; codex: boolean }
     setQuery(value);
   }
 
+  const empty = items?.length === 0 && !query;
   const hits = items?.filter(i => (!module || i.modules.includes(module)) && (!event || i.event === event));
   function activate(key: "Enter" | "ArrowDown") {
     const first = rows.current?.querySelector("button");
@@ -98,7 +100,8 @@ function Results({ catalog, codex }: { catalog: DesktopProject; codex: boolean }
       {treeError && <p role="alert">{treeError}</p>}
       {tree && names && <ProjectTree names={names} labels={labels} open={info =>
         setOpened({ id: info.id, title: info.name, summary: info.file ?? info.module })} />}
-      <section hidden={tree} aria-label="Поиск сценариев">
+      {!tree && empty && <EmptyResult close={close}/>}
+      <section hidden={tree || empty} aria-label="Поиск сценариев">
         <div className="filters">
           <input ref={search} type="search" aria-label="Поиск сценариев" spellCheck={false}
             placeholder={opened ? "Метод или вопрос" : "Имя метода или вопрос о сценарии"} value={query}
@@ -124,7 +127,7 @@ function Results({ catalog, codex }: { catalog: DesktopProject; codex: boolean }
           }}>Сбросить</button>
         </div>
         {error ? <p role="alert">{error}</p> : <div className="count" role="status">
-          {!hits ? "Ищем…" : !events.length ? "В снимке нет событий." : hits.length
+          {!hits ? "Ищем…" : hits.length
             ? "Найдено сценариев · " + hits.length : "Ничего не найдено. Измените запрос или фильтры."}
         </div>}
         <div className="hits" ref={rows} onKeyDown={e => {
@@ -153,9 +156,15 @@ function Results({ catalog, codex }: { catalog: DesktopProject; codex: boolean }
   </div>;
 }
 
-type Props = { codex: boolean; local: boolean; initial: number | null; close: () => void };
+type Props = {
+  codex: boolean;
+  local: boolean;
+  initial: number | null;
+  result?: { summary: Summary; error: string };
+  close: () => void;
+};
 
-export function Navigator({ codex, local, initial, close }: Props) {
+export function Navigator({ codex, local, initial, result, close }: Props) {
   const [snapshot, setSnapshot] = useState(initial);
   const remembered = useRef(initial);
   const [catalog, setCatalog] = useState<DesktopProject>();
@@ -185,20 +194,23 @@ export function Navigator({ codex, local, initial, close }: Props) {
       <button className="secondary" onClick={close}>‹ Проект</button>
       <ProjectSwitcher disabled={!catalog && !error} release={catalog?.close}/>
       <h1>Сценарии</h1>
+      {result && catalog?.snapshot === result.summary.snapshot &&
+        <AnalysisWarnings warnings={result.summary.warnings} error={result.error}/>}
       <select aria-label="Оформление" value={theme} onChange={e => setTheme(e.target.value)}>
         <option value="light dark">Как в системе</option>
         <option value="light">Светлая тема</option>
         <option value="dark">Тёмная тема</option>
       </select>
       {catalog && <select aria-label="Снимок" value={catalog.snapshot} disabled={!local}
+        title={catalog.snapshots.find(([id]) => id === catalog.snapshot)?.[1]}
         onChange={e => { setCatalog(undefined); setSnapshot(Number(e.target.value)); }}>
         {catalog.snapshots.map(([id, path]) => <option key={id} value={id} title={path}>
-          № {id} · {path.split("/").pop() || path}
+          {id === result?.summary.snapshot ? "Текущий анализ" : "№ " + id} · {path.split("/").pop() || path}
         </option>)}
       </select>}
     </header>
     {warning && <p role="alert">{warning}</p>}
-    {error ? <div role="alert"><p>{error}</p><button onClick={close}>Выбрать проект…</button></div> : catalog ? <Results catalog={catalog} codex={codex} /> :
+    {error ? <div role="alert"><p>{error}</p><button onClick={close}>Выбрать проект…</button></div> : catalog ? <Results catalog={catalog} codex={codex} close={close} /> :
       <p role="status">Открываем снимок…</p>}
   </main>;
 }

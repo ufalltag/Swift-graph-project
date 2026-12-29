@@ -51,6 +51,11 @@ try {
           // Simulate success arriving after the user's cancellation.
           login.resolve(true);
           return;
+        case "open_navigator":
+          if (args.snapshot !== 7 || !args.local) errors.push("wrong empty snapshot");
+          return {rid:7, snapshot:7, snapshots:[[7,analyses.at(-1)[0]]], modules:{}, events:[]};
+        case "search_scenarios": case "project_tree": return [];
+        case "plugin:resources|close":
         case "close_snapshot": return;
         case "remember_workspace": return;
         case "choose_project": return folders.shift();
@@ -115,7 +120,12 @@ try {
       assert.ok(await button("Анализ").isDisabled());
       assert.ok(await button("Выбрать другую папку…").isDisabled());
       analysis.resolve({snapshot:7, files:1, events:0, transitions:0, warnings:[]});
-      await wait("События для описания не найдены.");
+      await wait("Сценарии не найдены");
+      await wait("Анализатор не нашёл событий");
+      if (process.env.SG_CAPTURE) await page.screenshot({path:process.env.SG_CAPTURE + "-" + colorScheme + "-empty.png"});
+      await click("Вернуться к выбору папки");
+      await wait(codex ? manual : second);
+      assert.ok(await button("Анализ").isEnabled());
       assert.deepEqual(analyses.slice(before), [[codex ? manual : second, codex]]);
       console.log(colorScheme, codex ? "Codex" : "API", "before analysis = 0", codex ? "double click = 1" : "click = 1");
     }

@@ -374,6 +374,17 @@ pub async fn search_scenarios(
 }
 
 #[cfg(test)]
+pub(crate) fn result_fixture(store: Store, snapshot: i64) -> serde_json::Value {
+    let index = Index::new(store, snapshot).unwrap();
+    let events: BTreeSet<_> = index.items.iter().map(|item| &item.event).collect();
+    serde_json::json!({
+        "modules": module_folders(&index.graph),
+        "events": events,
+        "items": index.search("").unwrap(),
+    })
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{description::Description, graph::read_json_lines};

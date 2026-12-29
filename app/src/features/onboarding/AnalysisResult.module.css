@@ -1,0 +1,35 @@
+/*
+  AnalysisResult.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-29.
+*/
+button.warning, button.action, .panel button {
+  background: transparent;
+  color: var(--accent);
+  padding: 0 var(--control-inset);
+  font: var(--type-panel);
+}
+button.warning { color: var(--warning) }
+button.action, button.action:enabled:hover, button.warning:enabled:hover, .panel button:enabled:hover {
+  background: var(--active);
+}
+.panel, .empty {
+  box-sizing: border-box;
+  width: min(var(--document-width), 100%);
+  padding: var(--panel-inset);
+  color: var(--ink);
+  font: var(--type-body);
+}
+.panel {
+  background: var(--paper);
+  max-height: 80dvh;
+  border: var(--divider);
+  border-radius: var(--radius-field);
+  overflow-wrap: anywhere;
+}
+.heading { justify-content: space-between }
+.empty { margin-inline: auto }
+:is(.panel, .empty) h2 { font: var(--type-section); margin: 0 }
+:is(.panel, .empty) p { color: inherit; margin: 0 }
+.panel p.detail { color: var(--muted); font: var(--type-panel) }

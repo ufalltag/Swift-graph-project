@@ -348,13 +348,17 @@ mod tests {
         assert!(!db.exists());
 
         fs::copy(fixture.join(file), root.join(file)).unwrap();
-        let summary = analyze(root, cli, db, log).await.unwrap();
+        let summary = analyze(root, cli, db.clone(), log).await.unwrap();
+        let catalog =
+            crate::navigator::result_fixture(Store::open_read_only(&db).unwrap(), summary.snapshot);
+        assert_eq!(catalog["items"].as_array().unwrap().len(), summary.events);
         // Replay the actual CLI stages in tests/analysis-progress.mjs.
         let trace = serde_json::json!({
             "beforeError": before_error,
             "failure": failure.to_string(),
             "retry": stages.take(),
             "summary": summary,
+            "catalog": catalog,
         });
         println!("analysis-trace {trace}");
         assert_eq!(summary.events, 5);

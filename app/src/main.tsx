@@ -185,7 +185,10 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
         setError(String(reason));
       }
     } finally {
-      if (saved) setAnalysis({ kind: "idle" });
+      if (saved) {
+        setAnalysis({ kind: "idle" });
+        setNavigating(true);
+      }
       analyzing.current = false;
       setBusy(false);
     }
@@ -224,6 +227,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
 
   if (navigating) return <React.Suspense fallback={<p role="status">Открываем навигатор…</p>}>
     <Navigator codex={!api} local={!snapshots.length} initial={summary?.snapshot ?? snapshot}
+      result={summary ? { summary, error } : undefined}
       close={() => setNavigating(false)} />
   </React.Suspense>;
   if (showUsage) return <Usage close={() => setShowUsage(false)} />;
