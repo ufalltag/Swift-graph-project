@@ -45,6 +45,34 @@
 .step:hover { text-decoration: underline }
 .step:focus-visible { outline: var(--focus-ring) }
 .branch {
-  border-inline-start: var(--divider);
   padding-inline-start: var(--group-gap);
 }
+
+.path {
+  --dot: var(--space-3);
+  --indent: calc(var(--dot) + var(--group-gap));
+  --center: calc(var(--control-height) / 2);
+  padding-inline-start: var(--indent);
+}
+.path > section { position: relative }
+.path > section:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--indent) + (var(--dot) - var(--focus-width)) / 2);
+  top: var(--center);
+  bottom: calc(-1 * (var(--group-gap) + var(--center)));
+  width: var(--focus-width);
+  background: var(--rule);
+}
+.path > section:not(.branch)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--indent));
+  top: calc(var(--center) - var(--dot) / 2);
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--node);
+}
+.path .branch small { color: var(--accent); font: var(--type-action) }
+.path .branch .step { font: var(--type-action) }

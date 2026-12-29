@@ -60,24 +60,27 @@ function Prototype() {
     }} toolbar={<strong>Шаги</strong>} question={<small>В примере отправка вопросов отключена</small>}>
       <Stack gap="section">
         <Section><h1>{scenario.title}</h1><p>{scenario.summary}</p></Section>
-        {scenario.steps.map(step => {
-          const branch = choice?.next.find(edge => edge.to === step.id);
-          if (branch && !showBranches) return null;
-          const open = expanded.includes(step.id);
-          return <Section key={step.id} className={branch ? styles.branch : undefined}>
-            {branch && <small>{branch.condition}</small>}
-            <h2><button className={styles.step} aria-expanded={open} data-focus={step.id}
-              aria-current={selected === step.id ? "step" : undefined}
-              onClick={() => { nav.select({ step: step.id }); nav.toggle(step.id); }}>
-              {step.title}<span aria-hidden="true">{open ? "−" : "+"}</span>
-            </button></h2>
-            {open && <p>{step.detail}</p>}
-            {step === choice && <Button aria-expanded={showBranches} onClick={() => {
-              if (showBranches && choice.next.some(edge => edge.to === selected)) nav.select({ step: step.id });
-              nav.toggle("branches");
-            }}>{showBranches ? "Скрыть варианты" : "Показать оба варианта"}</Button>}
-          </Section>;
-        })}
+        <Stack className={styles.path} gap="group">
+          {scenario.steps.map(step => {
+            const branch = choice?.next.find(edge => edge.to === step.id);
+            if (branch && !showBranches) return null;
+            const open = expanded.includes(step.id);
+            return <Section key={step.id} className={branch ? styles.branch : undefined}>
+              {branch && <small id={`condition-${step.id}`}>{branch.condition}</small>}
+              <h2><button className={styles.step} aria-expanded={open} data-focus={step.id}
+                aria-describedby={branch ? `condition-${step.id}` : undefined}
+                aria-current={selected === step.id ? "step" : undefined}
+                onClick={() => { nav.select({ step: step.id }); nav.toggle(step.id); }}>
+                {step.title}<span aria-hidden="true">{open ? "−" : "+"}</span>
+              </button></h2>
+              {open && <p>{step.detail}</p>}
+              {step === choice && <Button aria-expanded={showBranches} onClick={() => {
+                if (showBranches && choice.next.some(edge => edge.to === selected)) nav.select({ step: step.id });
+                nav.toggle("branches");
+              }}>{showBranches ? "Скрыть варианты" : "Показать оба варианта"}</Button>}
+            </Section>;
+          })}
+        </Stack>
       </Stack>
     </AppShell>
   </div>;
