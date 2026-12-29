@@ -231,6 +231,13 @@ pub struct Selection {
 }
 
 impl Selection {
+    // Restoring a view never grants the agent a live session.
+    pub(crate) fn restore_preview(&mut self, database: PathBuf, snapshot: i64) {
+        self.database = Some(database);
+        self.snapshot = None;
+        self.preview = Some(snapshot);
+    }
+
     pub(crate) fn selected_database(&self, snapshot: Option<i64>) -> Option<PathBuf> {
         if snapshot.is_some() && self.snapshot.or(self.preview) == snapshot {
             self.database.clone()

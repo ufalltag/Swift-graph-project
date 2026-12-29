@@ -17,6 +17,7 @@ pub mod graph;
 pub mod navigator;
 pub mod query;
 pub mod scenario;
+pub mod startup;
 pub mod store;
 
 pub mod tuist;

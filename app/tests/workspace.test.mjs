@@ -21,6 +21,7 @@ function bridge({ name, explanation }) {
   });
   const start = explanation?.draft.start ?? "a";
   const commands = {
+    restore_workspace: { kind: "example" }, remember_workspace: null,
     codex_status: { state: "chatGpt" },
     codex_limits: [],
     saved_actions: explanation,
@@ -66,6 +67,7 @@ async function openWorkspace(t, theme, motion, explanation = null) {
   });
   await page.addInitScript(bridge, { name: signature, explanation });
   await page.goto("https://graph.test");
+  await page.getByRole("button", { name: "Открыть проект…" }).click();
   await page.getByText("Сохранённые сценарии").click();
   await page.locator(".hits button").waitFor();
   return page;

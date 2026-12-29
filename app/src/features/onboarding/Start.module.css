@@ -1,0 +1,23 @@
+/*
+  Start.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-29.
+*/
+:global(body) { margin: 0 }
+.start {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.start > div {
+  width: min(var(--document-width), 100%);
+  box-sizing: border-box;
+  padding: var(--page-inset);
+}
+.start :is(h1, p) { margin: 0 }
+.start h1 { font: var(--type-title) }
+.actions { flex-wrap: wrap }

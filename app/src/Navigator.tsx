@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesktopProject } from "./domain/desktop";
+import { startup } from "./services/startup";
 import { nativeProjects } from "./services/projects";
 import type { Catalog, Item } from "./domain/project";
 import { Workspace, type Entry } from "./Workspace";
@@ -155,15 +156,24 @@ type Props = { codex: boolean; local: boolean; initial: number | null; close: ()
 
 export function Navigator({ codex, local, initial, close }: Props) {
   const [snapshot, setSnapshot] = useState(initial);
+  const remembered = useRef(initial);
   const [catalog, setCatalog] = useState<DesktopProject>();
+  const [warning, setWarning] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
     let resource: DesktopProject | undefined;
     nativeProjects.openProject({ local, snapshot }).then(result => {
       resource = result;
-      if (active) setCatalog(result);
-      else void resource.close();
+      if (!active) { void resource.close(); return; }
+      setCatalog(result);
+      if (local && remembered.current !== result.snapshot) {
+        remembered.current = result.snapshot;
+        setWarning("");
+        void startup.remember({ local, snapshot: result.snapshot }).catch(reason => {
+          if (active) setWarning(String(reason));
+        });
+      }
     }, reason => { if (active) setError(String(reason)); });
     return () => { active = false; void resource?.close(); };
   }, [local, snapshot]);
@@ -185,7 +195,8 @@ export function Navigator({ codex, local, initial, close }: Props) {
         </option>)}
       </select>}
     </header>
-    {error ? <p role="alert">{error}</p> : catalog ? <Results catalog={catalog} codex={codex} /> :
+    {warning && <p role="alert">{warning}</p>}
+    {error ? <div role="alert"><p>{error}</p><button onClick={close}>Выбрать проект…</button></div> : catalog ? <Results catalog={catalog} codex={codex} /> :
       <p role="status">Открываем снимок…</p>}
   </main>;
 }

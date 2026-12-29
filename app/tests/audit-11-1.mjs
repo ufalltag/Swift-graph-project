@@ -54,6 +54,7 @@ function bridge({ tree, edges, explanation, proof, source }) {
       event: i === 4 ? event : i === 1 ? "UIControl.touchUpInside" : "UIViewController.viewDidAppear",
       summary: i === 4 ? "Вы выбираете статью из результатов поиска. Приложение может начать открывать её. Появление статьи на экране не подтверждено." : "Описание ещё не создано." }));
   const commands = {
+    restore_workspace: { kind: "example" }, remember_workspace: null,
     codex_status: { state: "chatGpt", version: "0.180.0" },
     connect_agent: false, choose_project: folder, close_snapshot: null, select_snapshot: null,
     describe_codex: { created: 1, skipped: 0, failures: [] },
@@ -99,6 +100,7 @@ async function capture(browser, theme, width, height) {
   });
   await page.addInitScript(bridge, { tree, edges, explanation, proof, source });
   await page.goto("https://graph.test");
+  await page.getByRole("button", { name: "Открыть проект…" }).click();
   const button = name => page.getByRole("button", { name, exact: true });
   const click = name => button(name).click();
   const metrics = {};

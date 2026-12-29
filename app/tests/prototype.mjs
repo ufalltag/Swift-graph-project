@@ -130,6 +130,8 @@ try {
       await page.getByText("В примере вопросы не отправляются").waitFor();
       console.log("source: main.swift 19, 17, Escape, chat disabled OK");
     } else {
+      await page.getByRole("heading", { name: "Добавление в избранное" }).waitFor();
+      await page.getByRole("button", { name: "Открыть проект…" }).click();
       await page.getByRole("heading", { name: "Codex CLI" }).waitFor();
       assert.equal(await page.getByText("Пример проекта").count(), 0);
     }

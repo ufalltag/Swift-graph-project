@@ -7,7 +7,6 @@
 import { useRef, useState } from "react";
 import { Button, Menu, TextField } from "../design-system/controls";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { libraryFile, libraryScenarios } from "../demo/library";
 import { Inline, Section, Stack } from "../design-system/layout";
 import "../design-system/tokens/index.css";
@@ -16,7 +15,7 @@ import { useNavigation, useWorkspaceView } from "./useNavigation";
 import { StepCanvas } from "../features/graph/StepCanvas";
 import styles from "./Prototype.module.css";
 
-function Prototype() {
+export function Prototype({ openProject }: { openProject?: () => void }) {
   const first = libraryScenarios.find(item => item.id === "favorites") ?? libraryScenarios[0];
   if (!first) return <div className={styles.prototype}>
     <AppShell sidebar={{ title: "Библиотека", search: null, content: "Нет сценариев", footer: "Пример проекта" }}
@@ -24,10 +23,10 @@ function Prototype() {
       <h1>В библиотеке пока нет сценариев</h1>
     </AppShell>
   </div>;
-  return <Library initial={first.id}/>;
+  return <Library initial={first.id} openProject={openProject}/>;
 }
 
-function Library({ initial }: { initial: string }) {
+function Library({ initial, openProject }: { initial: string; openProject?: () => void }) {
   const nav = useNavigation(initial);
   const view = useWorkspaceView(nav, true);
   const scenario = libraryScenarios.find(item => item.id === nav.current.entry)!;
@@ -72,7 +71,7 @@ function Library({ initial }: { initial: string }) {
         {query && <Button onClick={clear}>Очистить поиск</Button>}
       </Section>,
       footer: <Stack gap="content"><small>Пример проекта</small>
-        <Button onClick={event => show({ opener: event.currentTarget, code: false })}>Открыть проект…</Button>
+        <Button onClick={openProject ?? (event => show({ opener: event.currentTarget, code: false }))}>Открыть проект…</Button>
       </Stack>,
     }} inspector={panel && {
       title: panel.code ? "Код шага" : "Открыть проект", opener: panel.opener, onClose: () => show(undefined),
@@ -123,5 +122,3 @@ function Library({ initial }: { initial: string }) {
     </AppShell>
   </div>;
 }
-
-createRoot(document.getElementById("root")!).render(<Prototype/>);

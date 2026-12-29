@@ -12,7 +12,7 @@ import type { CodexStatus, Summary } from "./domain/desktop";
 import { Chat, type Project } from "./Chat";
 import { Usage } from "./Usage";
 import { record, type Sample } from "./tokenUsage";
-import "./legacy/style.css";
+import { startup, type LastWorkspace } from "./services/startup";
 
 const Navigator = React.lazy(() => import("./Navigator").then(m => ({ default: m.Navigator })));
 
@@ -111,7 +111,7 @@ function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () 
   );
 }
 
-function App() {
+function App({ initialFolder = "" }: { initialFolder?: string }) {
   const [api, setApi] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [navigating, setNavigating] = useState(false);
@@ -121,7 +121,7 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  const [folder, setFolder] = useState("");
+  const [folder, setFolder] = useState(initialFolder);
   const [snapshots, setSnapshots] = useState<[number, string][]>([]);
   const [previewWarning, setPreviewWarning] = useState("");
   const [snapshot, setSnapshot] = useState<number | null>(null);
@@ -156,6 +156,7 @@ function App() {
       const path = directory ?? await desktop.chooseProject(!api);
       if (path) {
         await closeSnapshot();
+        await startup.remember({ folder: path });
         setFolder(path);
       }
     } catch (reason) {
@@ -197,6 +198,7 @@ function App() {
       setSnapshot(null);
       setPreviewWarning("");
       const warning = await desktop.selectSnapshot(id);
+      await startup.remember({ snapshot: id, local: false });
       setPreviewWarning(warning ?? "");
       setSnapshot(id);
     } catch (reason) {
@@ -245,6 +247,7 @@ function App() {
       setReport("Проверяем подключение…");
       const result = await desktop.analyze(folder, !api, setReport);
       setSummary(result);
+      await startup.remember({ snapshot: result.snapshot, local: true }).catch(reason => setError(String(reason)));
       if (!result.events) {
         setReport("События для описания не найдены.");
         return;
@@ -393,9 +396,47 @@ function App() {
       )}
       {connected && !api && <button className="secondary" disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</button>}
       {(api || connected) && <button className="secondary" disabled={busy} onClick={changeConnection}>{api ? "Вернуться к Codex" : "Сменить подключение"}</button>}
+      <button className="secondary" disabled={connected && busy} onClick={() => void showExample().catch(e => setError(String(e)))}>Открыть пример</button>
       {!connected && error && <p role="alert">{error}</p>}
     </main>
   );
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
+const root = ReactDOM.createRoot(document.getElementById("root")!);
+
+async function showExample() {
+  await startup.remember(null);
+  window.location.reload();
+}
+
+// Load legacy global styles only when entering the existing project tools.
+async function openTools(initialFolder?: string) {
+  await import("./legacy/style.css");
+  root.render(<App initialFolder={initialFolder}/>);
+}
+
+async function start() {
+  let last: LastWorkspace;
+  try {
+    last = await startup.restore();
+  } catch (reason) {
+    const { Start } = await import("./features/onboarding/Start");
+    root.render(<Start reason={String(reason)} open={openTools} example={showExample}/>);
+    return;
+  }
+  if (last.kind === "folder") {
+    const { Start } = await import("./features/onboarding/Start");
+    root.render(<Start folder={last.path} open={openTools} example={showExample}/>);
+  } else if (last.kind === "snapshot") {
+    await import("./legacy/style.css");
+    const codex = !last.local || localStorage.getItem(preference) === "true";
+    root.render(<React.Suspense fallback={<p role="status">Открываем проект…</p>}>
+      <Navigator local={last.local} initial={last.snapshot} codex={codex} close={() => void openTools()}/>
+    </React.Suspense>);
+  } else {
+    const { Prototype } = await import("./app/Prototype");
+    root.render(<Prototype openProject={() => void openTools()}/>);
+  }
+}
+
+void start();

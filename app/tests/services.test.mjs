@@ -47,3 +47,22 @@ test("analysis streams progress until completion and propagates errors",async()=
   send("опоздавшее сообщение");
   assert.deepEqual(stages,["чтение"]);
 });
+
+test("workspace changes are saved in order, even after a failed write", async () => {
+  const { startup } = await import("../src/services/startup.ts");
+  const calls = [];
+  const first = Promise.withResolvers();
+  mockIPC(async (command, args) => {
+    assert.equal(command, "remember_workspace");
+    calls.push(args);
+    if (args.snapshot === 2) await first.promise;
+  });
+  const a = startup.remember({local:true, snapshot:2});
+  const b = startup.remember(null);
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(calls, [{local:true, snapshot:2}]);
+  first.reject(Error("write failed"));
+  await assert.rejects(a, /write failed/);
+  await b;
+  assert.deepEqual(calls, [{local:true, snapshot:2}, {}]);
+});

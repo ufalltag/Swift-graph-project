@@ -59,6 +59,8 @@ fn main() {
         .manage(agent::Agent::openai())
         .manage(std::sync::Arc::new(chat::Chat::default()))
         .invoke_handler(tauri::generate_handler![
+            swift_graph::startup::restore_workspace,
+            swift_graph::startup::remember_workspace,
             codex::codex_status,
             codex::limits::codex_limits,
             codex::mcp::conversation::ask_codex,
