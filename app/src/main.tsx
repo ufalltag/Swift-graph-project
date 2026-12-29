@@ -5,11 +5,12 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { desktop } from "./services/desktop";
-import type { CodexStatus, Summary } from "./domain/desktop";
+import { AgentConnection } from "./features/onboarding/AgentConnection";
+import type { Summary } from "./domain/desktop";
 import { Chat, type Project } from "./Chat";
 import { Usage } from "./Usage";
 import { record, type Sample } from "./tokenUsage";
@@ -17,138 +18,39 @@ import { startup, type LastWorkspace } from "./services/startup";
 
 const Navigator = React.lazy(() => import("./Navigator").then(m => ({ default: m.Navigator })));
 
-const messages = {
-  chatGpt: "Вход через ChatGPT выполнен.",
-  apiKey: "В Codex настроен ключ API. Вход через ChatGPT заменит его в Codex.",
-  signedOut: "Для входа через ChatGPT откроется браузер.",
-  missing: "Codex CLI не найден. Установите его через Homebrew командой brew install --cask codex в Терминале.",
-  incompatible: "Эта версия Codex CLI несовместима с Swift Graph. Обновите Codex через менеджер установки. Для Homebrew выполните brew upgrade --cask codex.",
-  unavailable: "Не удалось проверить Codex. Выполните codex --version и codex login status в Терминале и повторите проверку.",
-};
-
 const preference = "codexSelected";
 
-function Codex({ chooseApi, connected }: { chooseApi: () => void; connected: () => void }) {
-  const [status, setStatus] = useState<CodexStatus | null>(null);
-  const [phase, setPhase] = useState<"idle" | "connecting" | "cancelling">("idle");
-  const [error, setError] = useState("");
-  const [cancelled, setCancelled] = useState(false);
-  const pending = phase !== "idle";
-  const ready = status && ["chatGpt", "signedOut", "apiKey"].includes(status.state);
-
-  function statusText() {
-    if (phase === "cancelling") return "Отменяем вход…";
-    if (phase === "connecting") {
-      return status?.state === "chatGpt" ? "Проверяем вход…" : "Завершите вход через ChatGPT в браузере.";
-    }
-    if (cancelled) return "Вход отменён.";
-    return status ? messages[status.state] : "Проверяем версию и способ входа…";
-  }
-
-  async function check() {
-    setStatus(null);
-    setError("");
-    try {
-      const restore = localStorage.getItem(preference) === "true";
-      const result = await desktop.status(restore);
-      if (restore && result.state === "chatGpt") {
-        connected();
-        return;
-      }
-      localStorage.removeItem(preference);
-      setStatus(result);
-    } catch {
-      setStatus({ version: null, state: "unavailable" });
-    }
-  }
-
-  useEffect(() => { void check(); }, []);
-
-  async function start() {
-    setError("");
-    setCancelled(false);
-    setPhase("connecting");
-    try {
-      if (await desktop.connectCodex()) {
-        localStorage.setItem(preference, "true");
-        connected();
-      } else {
-        setCancelled(true);
-      }
-    } catch (reason) {
-      setError(String(reason));
-    } finally {
-      setPhase("idle");
-    }
-  }
-
-  async function cancel() {
-    setPhase("cancelling");
-    try {
-      await desktop.cancelLogin();
-    } catch {
-      setError("Не удалось отменить вход. Повторите попытку.");
-      setPhase("connecting");
-    }
-  }
-
-  return (
-    <section>
-      <h1>Codex CLI{status?.version && ` ${status.version}`}</h1>
-      <p role="status">{statusText()}</p>
-      <p id="privacy">Для описаний и чата Codex может передавать в OpenAI ваши вопросы, имена файлов и методов, связи графа и фрагменты кода. При подключении код проекта не отправляется.</p>
-      {pending ? (
-        <button disabled={phase === "cancelling"} onClick={cancel}>Отменить вход</button>
-      ) : (
-        <>
-          {ready && <button aria-describedby="privacy" onClick={start}>Подключить Codex</button>}
-          <button className={ready ? "secondary" : ""} disabled={!status}
-            onClick={() => { setCancelled(false); void check(); }}>Проверить снова</button>
-          <div><button className="secondary" disabled={!status} onClick={chooseApi}>Выбрать OpenAI API…</button></div>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </section>
-  );
+function chooseMethod(method: "codex" | "api") {
+  // Restore Codex automatically only after a confirmed login.
+  if (method === "codex") localStorage.removeItem(preference);
+  else localStorage.setItem(preference, "false");
 }
 
 function App({ initialFolder = "" }: { initialFolder?: string }) {
-  const [api, setApi] = useState(false);
+  const [agent, setAgent] = useState<"codex" | "api" | null>(null);
+  const api = agent === "api";
   const [project, setProject] = useState<Project | null>(null);
   const [navigating, setNavigating] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [report, setReport] = useState("");
-  const [connected, setConnected] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [folder, setFolder] = useState(initialFolder);
   const [snapshots, setSnapshots] = useState<[number, string][]>([]);
   const [previewWarning, setPreviewWarning] = useState("");
   const [snapshot, setSnapshot] = useState<number | null>(null);
-  const keyField = useRef<HTMLInputElement>(null);
   const snapshotField = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
     if (snapshot !== null) snapshotField.current?.focus();
   }, [snapshot]);
 
-  async function connect(key: string | null) {
-    setBusy(true);
+  const connected = useCallback((method: "codex" | "api") => {
+    localStorage.setItem(preference, String(method === "codex"));
     setError("");
-    try {
-      setConnected(await desktop.connectAgent(key));
-    } catch (reason) {
-      setError(String(reason));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function chooseApi() {
-    setApi(true);
-    void connect(null);
-  }
+    setAgent(method);
+  }, []);
 
   async function chooseProject(directory?: string) {
     setBusy(true);
@@ -164,7 +66,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
       if (!api) {
         await closeSnapshot().catch(() => {});
         localStorage.removeItem(preference);
-        setConnected(false);
+        setAgent(null);
         setFolder("");
       }
       setError(String(reason));
@@ -215,9 +117,8 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
     try {
       await closeSnapshot();
       localStorage.removeItem(preference);
-      setApi(false);
       setError("");
-      setConnected(false);
+      setAgent(null);
       setFolder("");
     } catch (reason) {
       setError(String(reason));
@@ -289,12 +190,11 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
     }
   }
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const field = keyField.current;
-    if (!field || busy) return;
-    void connect(field.value);
-    field.value = "";
+  if (!agent) {
+    const saved = localStorage.getItem(preference);
+    return <AgentConnection access={desktop} choose={chooseMethod} connected={connected} initialError={error}
+      previous={saved === "true" ? "codex" : saved === "false" ? "api" : null}
+      projects={disabled => <ProjectSwitcher disabled={disabled}/>} example={showExample}/>;
   }
 
   if (navigating) return <React.Suspense fallback={<p role="status">Открываем навигатор…</p>}>
@@ -309,13 +209,12 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
 
   return (
     <main>
-      <ProjectSwitcher disabled={connected && busy}/>
+      <ProjectSwitcher disabled={busy}/>
       <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor"
         strokeWidth="3" strokeLinecap="round" aria-hidden="true">
         <path d="M11 14v20m0-7c0-11 26 0 26-13" />
         <circle cx="11" cy="9" r="5" /><circle cx="11" cy="39" r="5" /><circle cx="37" cy="9" r="5" />
       </svg>
-      {connected ? (
         <section>
           <h1>{folder ? "Анализ проекта" : "Выберите проект"}</h1>
           <p role="status">{api ? "Агент OpenAI подключён." : "Codex подключён через ChatGPT."} Выбор папки не запускает анализ.</p>
@@ -383,23 +282,9 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
               : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>}
           </>}
         </section>
-      ) : !api ? (
-        <Codex chooseApi={chooseApi} connected={() => { setError(""); setConnected(true); setBusy(false); }} />
-      ) : (
-        <form onSubmit={submit} autoComplete="off">
-          <h1>Подключение к OpenAI</h1>
-          <p id="privacy">Для описания сценариев и ответов в чате Swift Graph может отправлять в OpenAI ваши вопросы, имена файлов и методов, связи графа и фрагменты исходного кода.</p>
-          <label htmlFor="key">Ключ API OpenAI</label>
-          <input ref={keyField} id="key" type="password" autoComplete="off" spellCheck={false}
-            required disabled={busy} aria-describedby="privacy storage" />
-          <p id="storage">При подключении проверяется только доступ к модели. Ключ сохранится в Связке ключей macOS.</p>
-          <button disabled={busy}>{busy ? "Проверка подключения…" : "Подключить агента"}</button>
-        </form>
-      )}
-      {connected && !api && <button className="secondary" disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</button>}
-      {(api || connected) && <button className="secondary" disabled={busy} onClick={changeConnection}>{api ? "Вернуться к Codex" : "Сменить подключение"}</button>}
-      <button className="secondary" disabled={connected && busy} onClick={() => void showExample().catch(e => setError(String(e)))}>Открыть пример</button>
-      {!connected && error && <p role="alert">{error}</p>}
+      {!api && <button className="secondary" disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</button>}
+      <button className="secondary" disabled={busy} onClick={changeConnection}>Сменить подключение</button>
+      <button className="secondary" disabled={busy} onClick={() => void showExample().catch(e => setError(String(e)))}>Открыть пример</button>
     </main>
   );
 }

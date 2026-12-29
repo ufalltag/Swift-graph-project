@@ -1,0 +1,32 @@
+/*
+  AgentConnection.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-29.
+*/
+main.screen {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--page-inset);
+  color: var(--ink);
+  background: var(--paper);
+  font: var(--type-body);
+}
+.screen .content {
+  width: min(var(--document-width), 100%);
+  min-height: calc(var(--window-min-height) - 2 * var(--page-inset));
+}
+.screen :is(h1, h2, p, label) { margin: 0; color: inherit; overflow-wrap: anywhere }
+.screen h1 { font: var(--type-title) }
+.screen h2 { font: var(--type-section) }
+.screen .note { color: var(--muted); font: var(--type-panel) }
+.screen [role="alert"] { color: var(--error) }
+.navigation { justify-content: space-between; border-bottom: var(--divider); padding-bottom: var(--group-gap) }
+.actions { flex-wrap: wrap }
+.screen button { width: auto }
+.screen button.primary { background: var(--active); color: var(--accent) }
+.screen button.primary:hover { text-decoration: underline }
+.screen button:enabled:is(:hover, :active) { background: var(--active); color: var(--accent) }

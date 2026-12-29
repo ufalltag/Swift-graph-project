@@ -132,7 +132,7 @@ try {
     } else {
       await page.getByRole("heading", { name: "Добавление в избранное" }).waitFor();
       await page.getByRole("button", { name: "Открыть проект…" }).click();
-      await page.getByRole("heading", { name: "Codex CLI" }).waitFor();
+      await page.getByRole("heading", { name: "Подключение агента" }).waitFor();
       assert.equal(await page.getByText("Пример проекта").count(), 0);
     }
     assert.deepEqual(errors, []);
