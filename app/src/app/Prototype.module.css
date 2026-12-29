@@ -76,3 +76,13 @@
 }
 .path .branch small { color: var(--accent); font: var(--type-action) }
 .path .branch .step { font: var(--type-action) }
+.source {
+  font: var(--type-swift);
+  background: var(--side);
+  padding: var(--control-inset);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.question input { flex: 1 }
+.question small { flex: none }

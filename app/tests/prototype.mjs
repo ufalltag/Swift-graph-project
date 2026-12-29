@@ -5,6 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-29.
 //
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -111,6 +112,23 @@ try {
       assert.equal(await camera(), changed);
       console.log("graph: 5 edges, add → remove, restored", changed);
       await steps.click();
+      const file = "Sources/Library/main.swift";
+      const lines = readFileSync(new URL("../../fixtures/Library/" + file, import.meta.url), "utf8").split("\n");
+      const code = page.getByRole("button", { name: "Код шага" });
+      for (const [id, line] of [["add", 19], ["remove", 17]]) {
+        await page.locator('[data-focus="' + id + '"]').click();
+        await code.click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText(file).waitFor();
+        await dialog.getByText("Строка " + line, {exact:true}).waitFor();
+        assert.equal(await dialog.locator("code").innerText(), lines[line - 1].trim());
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({state:"hidden"});
+        assert.ok(await code.evaluate(node => node === document.activeElement));
+      }
+      assert.ok(await page.getByLabel("Вопрос о сценарии").isDisabled());
+      await page.getByText("В примере вопросы не отправляются").waitFor();
+      console.log("source: main.swift 19, 17, Escape, chat disabled OK");
     } else {
       await page.getByRole("heading", { name: "Codex CLI" }).waitFor();
       assert.equal(await page.getByText("Пример проекта").count(), 0);

@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { Button, Menu, TextField } from "../design-system/controls";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { libraryScenarios } from "../demo/library";
+import { libraryFile, libraryScenarios } from "../demo/library";
 import { Inline, Section, Stack } from "../design-system/layout";
 import "../design-system/tokens/index.css";
 import { AppShell, ScenarioRow } from "./AppShell";
@@ -32,7 +32,8 @@ function Prototype() {
     return { ...step, position: { x: lane < 0 ? 154 : 10 + lane * 288, y: 64 + row * 96 } };
   });
   const [query, search] = useState("");
-  const [opener, explain] = useState<HTMLElement>();
+  const [panel, show] = useState<{ opener: HTMLElement; code: boolean }>();
+  const step = scenario.steps.find(item => item.id === selected)!;
   const current = useRef<HTMLButtonElement>(null);
   const items = libraryScenarios.filter(item => item.title.toLowerCase().includes(query.trim().toLowerCase()));
   function clear() {
@@ -60,15 +61,25 @@ function Prototype() {
         {query && <Button onClick={clear}>Очистить поиск</Button>}
       </Section>,
       footer: <Stack gap="content"><small>Пример проекта</small>
-        <Button onClick={event => explain(event.currentTarget)}>Открыть проект…</Button>
+        <Button onClick={event => show({ opener: event.currentTarget, code: false })}>Открыть проект…</Button>
       </Stack>,
-    }} inspector={opener && {
-      title: "Открыть проект", opener, onClose: () => explain(undefined),
-      children: <p>В прототипе доступна только «Библиотека». Чтобы открыть свой проект, запустите обычную версию Swift Graph.</p>,
+    }} inspector={panel && {
+      title: panel.code ? "Код шага" : "Открыть проект", opener: panel.opener, onClose: () => show(undefined),
+      children: panel.code ? <Stack gap="section">
+        <Section><small>Пример проекта</small><h2>{step.title}</h2><p>{step.detail}</p></Section>
+        <Section>
+          <strong>{libraryFile}</strong><small>Строка {step.line}</small>
+          <pre className={styles.source}><code>{step.text}</code></pre>
+        </Section>
+      </Stack> : <p>В прототипе доступна только «Библиотека». Чтобы открыть свой проект, запустите обычную версию Swift Graph.</p>,
     }} toolbar={<Inline role="group" aria-label="Представление">
       <Button aria-pressed={!graph} onClick={() => view.visit(scenario.id)}>Шаги</Button>
       <Button aria-pressed={graph} onClick={() => view.visit(scenario.id, "graph")}>Граф</Button>
-    </Inline>} question={<small>В примере отправка вопросов отключена</small>}>
+      <Button onClick={event => show({ opener: event.currentTarget, code: true })}>Код шага</Button>
+    </Inline>} question={<Inline className={styles.question}>
+      <TextField label="Вопрос о сценарии" disabled placeholder="Вопрос о сценарии" aria-describedby="reason"/>
+      <small id="reason">В примере вопросы не отправляются</small>
+    </Inline>}>
       <Stack gap="section">
         <Section><h1>{scenario.title}</h1><p>{scenario.summary}</p></Section>
         {graph ? <StepCanvas steps={nodes} selected={selected}
