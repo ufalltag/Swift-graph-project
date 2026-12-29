@@ -46,3 +46,5 @@
   font-variant-numeric: tabular-nums;
   border-radius: var(--radius-control);
 }
+/* Four graph rows with a separate strip for the zoom controls. */
+.canvas[data-path] { min-height: 424px }

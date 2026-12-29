@@ -9,10 +9,11 @@ import { Button, Menu, TextField } from "../design-system/controls";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { libraryScenarios } from "../demo/library";
-import { Section, Stack } from "../design-system/layout";
+import { Inline, Section, Stack } from "../design-system/layout";
 import "../design-system/tokens/index.css";
 import { AppShell, ScenarioRow } from "./AppShell";
 import { useNavigation, useWorkspaceView } from "./useNavigation";
+import { StepCanvas } from "../features/graph/StepCanvas";
 import styles from "./Prototype.module.css";
 
 function Prototype() {
@@ -23,6 +24,13 @@ function Prototype() {
   const expanded = nav.current.view.expanded;
   const choice = scenario.steps.find(step => step.next.length > 1);
   const showBranches = expanded.includes("branches");
+  const graph = nav.current.mode === "graph";
+  const fork = choice ? scenario.steps.indexOf(choice) : -1;
+  const nodes = scenario.steps.map((step, index) => {
+    const lane = choice?.next.findIndex(edge => edge.to === step.id) ?? -1;
+    const row = lane >= 0 ? fork + 1 : choice && index > fork ? index - 1 : index;
+    return { ...step, position: { x: lane < 0 ? 154 : 10 + lane * 288, y: 64 + row * 96 } };
+  });
   const [query, search] = useState("");
   const [opener, explain] = useState<HTMLElement>();
   const current = useRef<HTMLButtonElement>(null);
@@ -57,10 +65,18 @@ function Prototype() {
     }} inspector={opener && {
       title: "Открыть проект", opener, onClose: () => explain(undefined),
       children: <p>В прототипе доступна только «Библиотека». Чтобы открыть свой проект, запустите обычную версию Swift Graph.</p>,
-    }} toolbar={<strong>Шаги</strong>} question={<small>В примере отправка вопросов отключена</small>}>
+    }} toolbar={<Inline role="group" aria-label="Представление">
+      <Button aria-pressed={!graph} onClick={() => view.visit(scenario.id)}>Шаги</Button>
+      <Button aria-pressed={graph} onClick={() => view.visit(scenario.id, "graph")}>Граф</Button>
+    </Inline>} question={<small>В примере отправка вопросов отключена</small>}>
       <Stack gap="section">
         <Section><h1>{scenario.title}</h1><p>{scenario.summary}</p></Section>
-        <Stack className={styles.path} gap="group">
+        {graph ? <StepCanvas steps={nodes} selected={selected}
+          initial={nav.current.view.camera} onMove={view.rememberCamera}
+          onSelect={id => {
+            nav.select({ step: id });
+            if (!showBranches && choice?.next.some(edge => edge.to === id)) nav.toggle("branches");
+          }}/> : <Stack className={styles.path} gap="group">
           {scenario.steps.map(step => {
             const branch = choice?.next.find(edge => edge.to === step.id);
             if (branch && !showBranches) return null;
@@ -80,7 +96,7 @@ function Prototype() {
               }}>{showBranches ? "Скрыть варианты" : "Показать оба варианта"}</Button>}
             </Section>;
           })}
-        </Stack>
+        </Stack>}
       </Stack>
     </AppShell>
   </div>;

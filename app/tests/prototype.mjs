@@ -87,6 +87,30 @@ try {
         assert.equal((await step.boundingBox()).y, before);
       }
       console.log("branches: add, remove, one icon, header shift 0 px");
+      await page.setViewportSize({ width: 1240, height: 760 });
+      await page.locator('[data-focus="add"]').click();
+      const graph = page.getByRole("button", { name: "Граф", exact: true });
+      const steps = page.getByRole("button", { name: "Шаги", exact: true });
+      await graph.click();
+      const canvas = page.locator(".react-flow__viewport");
+      await canvas.locator('[data-focus="add"][aria-pressed=true]').waitFor();
+      await canvas.locator(".react-flow__edge").nth(4).waitFor();
+      assert.equal(await canvas.locator(".react-flow__edge").count(), 5);
+      const camera = () => canvas.evaluate(el => getComputedStyle(el).transform);
+      const original = await camera();
+      await page.getByRole("button", { name: "Увеличить" }).click();
+      await page.getByText("120%", {exact:true}).waitFor();
+      await canvas.locator('[data-focus="remove"]').click();
+      const changed = await camera();
+      assert.notEqual(changed, original);
+      await steps.click();
+      assert.equal(await page.locator('[aria-current=step]').getAttribute("data-focus"), "remove");
+      await graph.click();
+      await canvas.locator('[data-focus="remove"][aria-pressed=true]').waitFor();
+      assert.equal(await canvas.locator('[aria-pressed=true]').count(), 1);
+      assert.equal(await camera(), changed);
+      console.log("graph: 5 edges, add → remove, restored", changed);
+      await steps.click();
     } else {
       await page.getByRole("heading", { name: "Codex CLI" }).waitFor();
       assert.equal(await page.getByText("Пример проекта").count(), 0);

@@ -5,14 +5,18 @@
 //  Created by Fayrushin Tagir on 2026-12-28.
 //
 import { useLayoutEffect, useRef, useState } from "react";
-import { ReactFlow, type ReactFlowInstance, type Viewport } from "@xyflow/react";
+import { MarkerType, ReactFlow, type ReactFlowInstance, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Button } from "../../design-system/controls";
 import { Inline } from "../../design-system/layout";
 import styles from "./StepCanvas.module.css";
 
 type Props = {
-  steps: readonly { id: string; title: string }[];
+  steps: readonly {
+    id: string; title: string;
+    position?: { x: number; y: number };
+    next?: readonly { to: string; condition?: string }[];
+  }[];
   selected?: string;
   initialFocus?: string;
   initial: Viewport;
@@ -20,7 +24,7 @@ type Props = {
   onSelect: (id: string) => void;
 };
 
-// Linear reading order for the navigation preview. No inferred call edges.
+// The preview keeps linear positions. Only explicitly supplied paths have edges.
 export function StepCanvas({ steps, selected, initial, initialFocus, onMove, onSelect }: Props) {
   const target = useRef<HTMLButtonElement>(null);
   // A measured node becomes focusable only after React Flow removes visibility:hidden.
@@ -40,12 +44,17 @@ export function StepCanvas({ steps, selected, initial, initialFocus, onMove, onS
   }, [initialFocus]);
   const instance = useRef<Pick<ReactFlowInstance, "zoomIn" | "zoomOut"> | null>(null);
   const [zoom, setZoom] = useState(initial.zoom);
-  return <section className={styles.canvas} aria-label="Холст шагов">
-    <ReactFlow nodes={steps.map(({id,title}, i) => ({
-      id, position: { x: 48, y: 32 + i * 96 }, data: { label:
+  return <section data-path={steps.some(step => step.next) || undefined} className={styles.canvas} aria-label="Холст шагов">
+    <ReactFlow nodes={steps.map(({id,title,position}, i) => ({
+      id, position: position ?? { x: 48, y: 32 + i * 96 }, data: { label:
         <button ref={initialFocus === id ? target : undefined} className="nopan nodrag" data-focus={id} aria-pressed={selected === id} onClick={() => onSelect(id)}>{title}</button> },
       className: styles.step, selected: selected === id,
-    }))} edges={[]} defaultViewport={initial} onInit={flow => { instance.current = flow; }}
+    }))} edges={steps.flatMap(step => (step.next ?? []).map(edge => ({
+      id: step.id + "-" + edge.to, source: step.id, target: edge.to,
+      label: edge.condition, markerEnd: { type: MarkerType.ArrowClosed, color: "var(--muted)" },
+      style: { stroke: "var(--muted)" }, labelStyle: { fill: "var(--ink)" },
+      labelBgStyle: { fill: "var(--paper)" },
+    })))} defaultViewport={initial} onInit={flow => { instance.current = flow; }}
       onViewportChange={view => { setZoom(view.zoom); onMove(view); }}
       nodesFocusable={false}
       nodesConnectable={false} nodesDraggable={false} elementsSelectable={false}
