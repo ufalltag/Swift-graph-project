@@ -1,5 +1,5 @@
 /*
-  ProjectSwitcher.module.css
+  ProjectDialogs.module.css
   Swift Graph
 
   Created by Fayrushin Tagir on 2026-12-29.
@@ -55,3 +55,16 @@ button.trigger:focus-visible, .dialog button:focus-visible {
   color: var(--accent);
   box-shadow: var(--selection-marker);
 }
+button.history {
+  display: flex;
+  align-items: center;
+  gap: var(--content-gap);
+  max-width: var(--sidebar-width);
+}
+.history span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.dialog .row { display: flex; justify-content: space-between; gap: var(--content-gap) }
+.dialog .row span { flex-shrink: 0 }

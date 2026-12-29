@@ -5,7 +5,7 @@
 //  Created by Fayrushin Tagir on 2026-12-11.
 //
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { desktop } from "./services/desktop";
@@ -46,11 +46,8 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
   const [snapshots, setSnapshots] = useState<[number, string][]>([]);
   const [previewWarning, setPreviewWarning] = useState("");
   const [snapshot, setSnapshot] = useState<number | null>(null);
-  const snapshotField = useRef<HTMLSelectElement>(null);
-
-  useEffect(() => {
-    if (snapshot !== null) snapshotField.current?.focus();
-  }, [snapshot]);
+  const external = snapshots.length > 0;
+  const [preview, setPreview] = useState(false);
 
   const connected = useCallback((method: "codex" | "api") => {
     localStorage.setItem(preference, String(method === "codex"));
@@ -85,35 +82,51 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
     setSummary(null);
     setAnalysis({ kind: "idle" });
     setReport("");
-    if (api) return;
+    setPreview(false);
     setSnapshot(null);
     setPreviewWarning("");
     setSnapshots([]);
-    await desktop.closeSnapshot();
+    if (!api || external) await desktop.closeSnapshot();
   }
 
-  async function openSnapshot(id?: number) {
+  function previewSnapshot(id: number) {
+    setSnapshot(id);
+    setPreview(true);
+    setPreviewWarning("");
+    setReport("");
+    setError("");
+  }
+
+  async function openDatabase() {
     setBusy(true);
     setError("");
     try {
-      if (id === undefined) {
-        const choices = await desktop.openSnapshots();
-        if (!choices) return;
-        setFolder("");
-        setAnalysis({ kind: "idle" });
-        setSummary(null);
-        setSnapshots(choices);
-        id = choices[0][0];
-      }
-      setReport("");
-      setSnapshot(null);
-      setPreviewWarning("");
-      const warning = await desktop.selectSnapshot(id);
-      await startup.remember({ snapshot: id, local: false });
-      setPreviewWarning(warning ?? "");
-      setSnapshot(id);
+      const choices = await desktop.openSnapshots(!api);
+      if (!choices) return;
+      const id = choices[0][0];
+      setFolder("");
+      setAnalysis({ kind: "idle" });
+      setSummary(null);
+      setSnapshots(choices);
+      previewSnapshot(id);
+      await startup.remember({ snapshot: id, local: false }).catch(reason => setError(String(reason)));
+      setNavigating(true);
     } catch (reason) {
-      await closeSnapshot().catch(() => {});
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function connectSnapshot() {
+    if (snapshot === null) return;
+    setBusy(true);
+    setError("");
+    try {
+      const warning = await desktop.selectSnapshot(snapshot);
+      setPreviewWarning(warning ?? "");
+      setPreview(!!warning);
+    } catch (reason) {
       setError(String(reason));
     } finally {
       setBusy(false);
@@ -226,7 +239,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
   }
 
   if (navigating) return <React.Suspense fallback={<p role="status">Открываем навигатор…</p>}>
-    <Navigator codex={!api} local={!snapshots.length} initial={summary?.snapshot ?? snapshot}
+    <Navigator codex={!api} local={!external} initial={summary?.snapshot ?? snapshot} onPreview={previewSnapshot}
       result={summary ? { summary, error } : undefined}
       close={() => setNavigating(false)} />
   </React.Suspense>;
@@ -249,48 +262,34 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
       </>}>
       {error && <p role="alert">{error}</p>}
       <Stack className={styles.tools}>
-        <Inline>
+        <h2>История анализа</h2>
+        <Inline className={styles.actions}>
           <Button disabled={busy} onClick={() => setNavigating(true)}>
             {summary || snapshot !== null ? "Сценарии снимка" : "Сохранённые сценарии"}
           </Button>
+          <Button disabled={busy} onClick={openDatabase}>Открыть базу…</Button>
         </Inline>
-        <details open={!!summary || snapshot !== null}>
-          <summary>Работа со снимками</summary>
+        <details>
+          <summary>Сведения о снимке и чат</summary>
           <Stack>
+            <p className={styles.note}>Открывайте только доверенные базы SQLite. Просмотр истории не запускает генерацию.</p>
             {summary && <div className="result">
               <strong>Сохранён снимок № {summary.snapshot}</strong>
               <div>Файлов {summary.files} · Переходов {summary.transitions} · Событий {summary.events}</div>
             </div>}
+            {external && <p>Снимок № {snapshot} · {snapshots.find(([id]) => id === snapshot)?.[1]}</p>}
             {api ? <>
               <Button disabled={busy} onClick={openChat}>Чат по снимку…</Button>
-              <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
-            </> : <>
-              <Button disabled={busy} onClick={() => openSnapshot()}>
-                {snapshots.length ? "Сменить базу…" : "Открыть снимок…"}
-              </Button>
-              {snapshots.length > 0 && <div className="snapshot">
-                <label htmlFor="snapshot">Снимок графа</label>
-                <select ref={snapshotField} id="snapshot" disabled={busy}
-                  title={snapshots.find(([id]) => id === snapshot)?.[1]} value={snapshot ?? ""}
-                  onChange={event => openSnapshot(Number(event.target.value))}>
-                  {snapshot === null && <option disabled value="">Подключение…</option>}
-                  {snapshots.map(([id, root]) => <option key={id} value={id} title={root}>
-                    № {id} · {root.length > 40 ? "…/" + root.split("/").slice(-2).join("/") : root}
-                  </option>)}
-                </select>
-              </div>}
-              {snapshot !== null && !previewWarning && <Button disabled={busy} onClick={() => {
-                if (summary) { setProject({ snapshot, root: folder }); return; }
-                const selected = snapshots.find(([id]) => id === snapshot);
-                if (selected) setProject({ snapshot, root: selected[1] });
-              }}>Открыть чат с Codex</Button>}
-              {snapshot !== null && !previewWarning && <Button disabled={busy} onClick={describe}>Создать описания</Button>}
-              {!folder && <p id="snapshot-help" role="status">{previewWarning
-                ? `${previewWarning} Сценарии можно искать и открывать без чата.`
-                : snapshot !== null
-                ? "Codex обнаружил все 5 инструментов Swift Graph."
-                : snapshots.length ? "Проверяем инструменты Swift Graph…"
-                : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>}
+              <p className={styles.note}>Для чата выберите базу. Откроется её последний снимок.</p>
+            </> : preview ? <>
+              <Button disabled={busy} onClick={connectSnapshot}>Подключить Codex к снимку</Button>
+              {previewWarning && <p role="status">{previewWarning} Сценарии доступны без чата.</p>}
+            </> : snapshot !== null && <>
+              <Button disabled={busy} onClick={() => {
+                const root = summary ? folder : snapshots.find(([id]) => id === snapshot)?.[1];
+                if (root) setProject({ snapshot, root });
+              }}>Открыть чат с Codex</Button>
+              <Button disabled={busy} onClick={describe}>Создать описания</Button>
             </>}
           </Stack>
         </details>
@@ -326,7 +325,8 @@ async function start() {
     root.render(<Start switcher={<ProjectSwitcher/>} folder={last.path} open={openTools} example={showExample}/>);
   } else if (last.kind === "snapshot") {
     await import("./legacy/style.css");
-    const codex = !last.local || localStorage.getItem(preference) === "true";
+    const method = localStorage.getItem(preference);
+    const codex = method === "true" || (!last.local && method === null);
     root.render(<React.Suspense fallback={<p role="status">Открываем проект…</p>}>
       <Navigator local={last.local} initial={last.snapshot} codex={codex} close={() => void openTools()}/>
     </React.Suspense>);

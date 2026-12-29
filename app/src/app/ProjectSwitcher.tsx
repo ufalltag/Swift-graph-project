@@ -9,7 +9,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { startup, type LastWorkspace, type ProjectHistory, type RecentProject } from "../services/startup";
 import "../design-system/tokens/index.css";
-import styles from "./ProjectSwitcher.module.css";
+import styles from "./ProjectDialogs.module.css";
 
 type Props = {
   label?: string;

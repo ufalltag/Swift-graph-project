@@ -8,6 +8,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalysisWarnings, EmptyResult } from "./features/onboarding/AnalysisResult";
 import type { DesktopProject, Summary } from "./domain/desktop";
+import { AnalysisHistory } from "./app/AnalysisHistory";
+import { desktop } from "./services/desktop";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { startup } from "./services/startup";
 import { nativeProjects } from "./services/projects";
@@ -160,12 +162,14 @@ type Props = {
   codex: boolean;
   local: boolean;
   initial: number | null;
+  onPreview?: (id: number) => void;
   result?: { summary: Summary; error: string };
   close: () => void;
 };
 
-export function Navigator({ codex, local, initial, result, close }: Props) {
+export function Navigator({ codex, local, initial, result, onPreview, close }: Props) {
   const [snapshot, setSnapshot] = useState(initial);
+  const [switching, setSwitching] = useState(false);
   const remembered = useRef(initial);
   const [catalog, setCatalog] = useState<DesktopProject>();
   const [warning, setWarning] = useState("");
@@ -177,7 +181,7 @@ export function Navigator({ codex, local, initial, result, close }: Props) {
       resource = result;
       if (!active) { void resource.close(); return; }
       setCatalog(result);
-      if (local && remembered.current !== result.snapshot) {
+      if (remembered.current !== result.snapshot) {
         remembered.current = result.snapshot;
         setWarning("");
         void startup.remember({ local, snapshot: result.snapshot }).catch(reason => {
@@ -188,11 +192,29 @@ export function Navigator({ codex, local, initial, result, close }: Props) {
     return () => { active = false; void resource?.close(); };
   }, [local, snapshot]);
 
+  async function choose(id: number) {
+    if (!catalog || switching) return;
+    setSwitching(true);
+    setWarning("");
+    try {
+      if (!local) {
+        await desktop.previewSnapshot(catalog.snapshot, id);
+        onPreview?.(id);
+      }
+      setCatalog(undefined);
+      setSnapshot(id);
+    } catch (reason) {
+      setWarning(String(reason));
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   const [theme, setTheme] = useState("light dark");
   return <main className="navigator" style={{ colorScheme: theme }}>
     <header>
-      <button className="secondary" onClick={close}>‹ Проект</button>
-      <ProjectSwitcher disabled={!catalog && !error} release={catalog?.close}/>
+      <button className="secondary" disabled={switching} onClick={close}>‹ Проект</button>
+      <ProjectSwitcher disabled={switching || (!catalog && !error)} release={catalog?.close}/>
       <h1>Сценарии</h1>
       {result && catalog?.snapshot === result.summary.snapshot &&
         <AnalysisWarnings warnings={result.summary.warnings} error={result.error}/>}
@@ -201,13 +223,7 @@ export function Navigator({ codex, local, initial, result, close }: Props) {
         <option value="light">Светлая тема</option>
         <option value="dark">Тёмная тема</option>
       </select>
-      {catalog && <select aria-label="Снимок" value={catalog.snapshot} disabled={!local}
-        title={catalog.snapshots.find(([id]) => id === catalog.snapshot)?.[1]}
-        onChange={e => { setCatalog(undefined); setSnapshot(Number(e.target.value)); }}>
-        {catalog.snapshots.map(([id, path]) => <option key={id} value={id} title={path}>
-          {id === result?.summary.snapshot ? "Текущий анализ" : "№ " + id} · {path.split("/").pop() || path}
-        </option>)}
-      </select>}
+      {catalog && <AnalysisHistory catalog={catalog} local={local} busy={switching} choose={choose}/>}
     </header>
     {warning && <p role="alert">{warning}</p>}
     {error ? <div role="alert"><p>{error}</p><button onClick={close}>Выбрать проект…</button></div> : catalog ? <Results catalog={catalog} codex={codex} close={close} /> :

@@ -247,13 +247,25 @@ impl Selection {
     }
 }
 
+async fn read_history(path: PathBuf) -> Result<(PathBuf, Vec<(i64, String)>), &'static str> {
+    tokio::task::spawn_blocking(move || {
+        let snapshots = Store::open_read_only(&path)?.snapshots()?;
+        Ok::<_, crate::store::StoreError>((path, snapshots))
+    })
+    .await
+    .map_err(|_| INVALID)?
+    .map_err(|_| INVALID)
+}
+
 #[tauri::command]
 pub async fn open_snapshots(
+    agent: State<'_, crate::agent::Agent>,
+    codex: bool,
     server: State<'_, Server>,
     login: State<'_, Login>,
     selection: State<'_, Mutex<Selection>>,
 ) -> Result<Option<Vec<(i64, String)>>, &'static str> {
-    login.check_project(&server).await?;
+    agent.check_connection(&server, &login, codex).await?;
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Откройте доверенную базу снимков Swift Graph")
         .pick_file()
@@ -261,24 +273,41 @@ pub async fn open_snapshots(
     else {
         return Ok(None);
     };
-    let mut state = selection.lock().await;
-    state.database = None;
-    state.snapshot = None;
-    state.preview = None;
-    state.session.close().await.map_err(|_| UNAVAILABLE)?;
     let path = file.path().to_owned();
-    let (path, snapshots) = tokio::task::spawn_blocking(move || {
-        let snapshots = Store::open_read_only(&path)?.snapshots()?;
-        Ok::<_, crate::store::StoreError>((path, snapshots))
-    })
-    .await
-    .map_err(|_| INVALID)?
-    .map_err(|_| INVALID)?;
+    let (path, snapshots) = read_history(path).await?;
     if snapshots.is_empty() {
         return Err("В базе нет снимков Swift Graph.");
     }
-    state.database = Some(path);
+    let mut state = selection.lock().await;
+    state.session.close().await.map_err(|_| UNAVAILABLE)?;
+    state.restore_preview(path, snapshots[0].0);
     Ok(Some(snapshots))
+}
+
+impl Selection {
+    async fn switch_preview(&mut self, current: i64, snapshot: i64) -> Result<(), &'static str> {
+        let path = self.selected_database(Some(current)).ok_or(INVALID)?;
+        let (path, snapshots) = read_history(path).await?;
+        if !snapshots.iter().any(|(id, _)| *id == snapshot) {
+            return Err(INVALID);
+        }
+        self.session.close().await.map_err(|_| UNAVAILABLE)?;
+        self.restore_preview(path, snapshot);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub async fn preview_snapshot(
+    selection: State<'_, Mutex<Selection>>,
+    current: i64,
+    snapshot: i64,
+) -> Result<(), &'static str> {
+    selection
+        .lock()
+        .await
+        .switch_preview(current, snapshot)
+        .await
 }
 
 #[tauri::command]
@@ -301,7 +330,10 @@ pub async fn select_snapshot(
     }
     let database = state.database.clone().ok_or(INVALID)?;
     state.snapshot = None;
-    state.preview = None;
+    // A failed chat connection must not revoke the existing read-only view.
+    if local == Some(true) || state.preview != Some(snapshot) {
+        state.preview = None;
+    }
     let result = state
         .session
         .select(&client, &executable, &database, snapshot)
@@ -320,6 +352,7 @@ impl Selection {
         match result {
             Ok(()) => {
                 self.snapshot = Some(snapshot);
+                self.preview = None;
                 Ok(None)
             }
             Err(error @ (GraphError::Isolation | GraphError::Inventory)) if !local => {

@@ -102,9 +102,12 @@ try {
     const rows = page.locator(".hits button");
     await rows.first().waitFor();
     assert.equal(await page.getByRole("timer").count(), 0);
-    assert.equal(await page.getByLabel("Снимок", {exact:true}).inputValue(), String(summary.snapshot));
+    const history = button("История анализа");
+    await history.click();
+    assert.equal(await page.locator("dialog[open] [aria-current] > span").textContent(), path);
+    await page.keyboard.press("Escape");
     assert.deepEqual(await rows.locator("strong").allTextContents(), catalog.items.map(item => item.title));
-    assert.equal(await page.getByLabel("Снимок", {exact:true}).getAttribute("title"), path);
+    assert.equal(await history.getAttribute("title"), path);
     await page.mouse.move(0, 0);
     await capture("result");
     const search = page.getByRole("searchbox");

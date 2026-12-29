@@ -6,16 +6,18 @@
 //
 
 // macOS. Pass the ControlFlow database from 10.5, as in native-12-7.mjs.
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
+import { copyFileSync, writeFileSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 assert.equal(process.platform, "darwin");
 const source = realpathSync(process.argv[2]);
+const original = readFileSync(source);
 const identifier = "dev.ufalltag.swiftgraph.start-" + randomUUID().toLowerCase();
 const profile = join(homedir(), "Library/Application Support", identifier);
 const folder = join(profile, "Sample");
@@ -32,7 +34,7 @@ async function check(stage, folder, projects) {
       if (read()) return;
       await new Promise(done => setTimeout(done, 40));
     }
-    throw Error(stage + ": " + document.body.innerText);
+    throw Error(stage + " " + read.toString() + " " + document.querySelector(".mode-switch")?.outerHTML + " " + document.body.innerText.slice(0,800));
   }
   const has = text => document.body?.innerText.includes(text);
   if (stage === 0) {
@@ -43,8 +45,35 @@ async function check(stage, folder, projects) {
   } else if (stage === 2 || stage === 4) {
     await wait(() => has(stage === 2 ? "Папка проекта удалена" : "База снимков недоступна") && has("Выбрать проект"));
     await invoke("remember_workspace", stage === 2 ? {local:true, snapshot:1} : {});
-  } else if (stage === 3) {
-    await wait(() => document.querySelector(".hits button") && document.querySelector("select[aria-label=Снимок]")?.value === "1");
+  } else if (stage === 3 || stage === 6) {
+    const rows = () => [...document.querySelectorAll(".hits button strong")].map(el => el.textContent);
+    const history = () => document.querySelector('button[aria-label="История анализа"]');
+    const change = async number => {
+      history().click();
+      const panel = document.querySelector("dialog[open]");
+      const item = [...panel.querySelectorAll("button")].find(el => el.innerText.includes("Анализ " + number));
+      if (!item) throw Error(panel.innerText);
+      const old = document.querySelector(".hits");
+      item.click();
+      await wait(() => !old.isConnected && rows().length === 5);
+      const saved = await invoke("recent_workspaces");
+      if (saved.snapshot !== number || saved.local !== (stage === 3)) throw Error(JSON.stringify(saved));
+    };
+    await wait(() => rows().length === 5);
+    const first = rows();
+    await change(2);
+    if (JSON.stringify(first) !== JSON.stringify(rows())) throw Error("Different ControlFlow events");
+    const entry = () => [...document.querySelectorAll(".hits button")].find(el => el.innerText.includes("Выбор строки"));
+    entry().click();
+    await wait(() => document.querySelector(".canvas-bar.footer span") && document.querySelector(".mode-switch button:disabled"));
+    const technical = document.querySelector(".canvas-bar.footer span").innerText;
+    document.querySelector('[aria-label="Закрыть граф"]').click();
+    await change(1);
+    if (JSON.stringify(first) !== JSON.stringify(rows())) throw Error("Wrong return");
+    if (stage === 3) return {stage, title:[first,technical,"local copy"]};
+    entry().click();
+    await wait(() => document.querySelector('.mode-switch button[aria-pressed=true]')?.innerText === "Логика");
+    return {stage, title:[first,technical,"Логика"]};
   } else {
     const [a, b] = projects;
     const turn = Number(sessionStorage.getItem("switch") ?? 0);
@@ -97,7 +126,8 @@ const server = createServer((req,res) => {
         if (result.error) throw Error(result.error);
         assert.equal(result.stage, stage);
         console.log(stage, result.title);
-        if (stage === 3) assert.ok(readFileSync(database).equals(readFileSync(source)));
+        if (stage === 3) assert.ok(readFileSync(database).equals(original));
+        if (stage === 6) assert.ok(readFileSync(source).equals(original));
         res.end();
         run.resolve();
       } catch (e) { res.end(); run.reject(e); }
@@ -115,7 +145,16 @@ try {
   await new Promise(done => server.listen(0, "127.0.0.1", done));
   const devUrl = "http://127.0.0.1:" + server.address().port;
   build({...process.env, TAURI_CONFIG: JSON.stringify({identifier, build:{devUrl}})});
-  for (stage = 0; stage < 6; stage++) {
+  for (stage = 0; stage < 7; stage++) {
+    if (stage === 6) {
+      // Explanations are bound to the canonical path of the original database.
+      const db = new DatabaseSync(source, {readOnly:true});
+      const {root} = db.prepare("SELECT root FROM snapshots WHERE id = 1").get();
+      db.close();
+      writeFileSync(join(profile,"workspace-v1.json"), JSON.stringify({
+        kind:"snapshot", local:false, path:source, snapshot:1, root,
+      }));
+    }
     run = Promise.withResolvers();
     const child = spawn("target/debug/swift-graph", [], {cwd, stdio:"inherit"});
     child.on("error", run.reject);

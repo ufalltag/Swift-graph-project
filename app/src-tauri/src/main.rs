@@ -68,6 +68,7 @@ fn main() {
             codex::mcp::conversation::ask_codex,
             codex::mcp::conversation::interrupt_codex,
             codex::mcp::open_snapshots,
+            codex::mcp::preview_snapshot,
             codex::mcp::describe_codex,
             codex::mcp::select_snapshot,
             codex::mcp::close_snapshot,

@@ -363,3 +363,27 @@ fn isolation_failure_only_allows_navigation_of_selected_external_snapshot() {
         .is_err());
     assert!(local.preview.is_none());
 }
+
+#[tokio::test]
+async fn history_preserves_preview_on_stale_or_missing_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.sqlite");
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE snapshots(id INTEGER, root TEXT);
+             INSERT INTO snapshots VALUES (1,'/Project'),(2,'/Project');",
+        )
+        .unwrap();
+    let mut state = Selection::default();
+    state.restore_preview(path.clone(), 2);
+    assert!(state.switch_preview(1, 2).await.is_err());
+    assert!(state.switch_preview(2, 3).await.is_err());
+    assert_eq!(state.selected_database(Some(2)), Some(path.clone()));
+    for (before, after) in [(2, 1), (1, 2)] {
+        state.switch_preview(before, after).await.unwrap();
+        assert_eq!(state.selected_database(Some(before)), None);
+        assert_eq!(state.selected_database(Some(after)), Some(path.clone()));
+        assert!(state.snapshot.is_none());
+    }
+}

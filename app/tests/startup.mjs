@@ -21,6 +21,8 @@ try {
   let recent = [];
   let unavailable;
   let closed = 0;
+  let selected = 8;
+  const snapshots = [[8,"/Archive/Library"],[3,"/Archive/Library"]];
   function select(choice) {
     last = choice;
     if (choice.kind !== "example") recent = [choice, ...recent.filter(item => item.path !== choice.path)];
@@ -56,14 +58,21 @@ try {
       case "connect_codex": return true;
       case "choose_project": return folder;
       case "close_snapshot": return;
-      case "open_snapshots": return [[8,"/Archive/Library"]];
-      case "select_snapshot": return null;
+      case "open_snapshots": return snapshots;
+      case "preview_snapshot":
+        assert.equal(args.current, selected);
+        selected = args.snapshot;
+        return;
+      case "select_snapshot":
+        assert.equal(args.snapshot, selected);
+        assert.equal(args.local, false);
+        return null;
       case "open_navigator":
         assert.equal(args.local,false);
-        assert.equal(args.snapshot,8);
-        return {rid:1, snapshot:8, snapshots:[[8,"/Archive/Library"]], modules:{}, events:[]};
+        assert.equal(args.snapshot,selected);
+        return {rid:selected, snapshot:selected, snapshots, modules:{}, events:["tap"]};
       case "project_tree": return [];
-      case "search_scenarios": return [{id:"1", title:"Запуск библиотеки", event:"tap", modules:[]}];
+      case "search_scenarios": return [{id:"1", title:args.rid === 8 ? "Запуск библиотеки" : "Выбор книги", event:"tap", modules:[]}];
       default: errors.push(command);
     }
   });
@@ -89,9 +98,34 @@ try {
   assert.deepEqual(calls, ["restore_workspace"]);
   await click("Подключить агента…");
   await wait("/Projects/Library");
-  await page.getByText("Работа со снимками").click();
-  await click("Открыть снимок…");
+  await click("Открыть базу…");
+  await wait("Запуск библиотеки");
+  const history = page.getByRole("dialog", {name:"История анализа"});
+  for (const theme of ["light", "dark"]) {
+    await page.emulateMedia({colorScheme:theme});
+    await click("История анализа");
+    assert.equal(await history.locator("[aria-current]").count(), 1);
+    assert.ok(await history.evaluate(el => el.scrollWidth <= el.clientWidth));
+    if (process.env.SG_CAPTURE) await page.screenshot({path:process.env.SG_CAPTURE + "-" + theme + ".png"});
+    await history.getByText("Анализ 1", {exact:true}).click();
+    await wait("Выбор книги");
+    assert.equal(last.snapshot, 3);
+    await page.getByRole("searchbox").fill("Книга");
+    await click("История анализа");
+    await history.getByText("Анализ 2", {exact:true}).click();
+    await wait("Запуск библиотеки");
+    assert.equal(await page.getByRole("searchbox").inputValue(), "");
+    assert.equal(last.snapshot, 8);
+  }
+  assert.ok(!calls.includes("select_snapshot") && !calls.includes("describe_codex"));
+  await click("‹ Проект");
+  await page.getByText("Сведения о снимке и чат").click();
+  await click("Подключить Codex к снимку");
   await wait("Создать описания");
+  assert.equal(calls.filter(command => command === "select_snapshot").length, 1);
+  assert.equal(closed, 5);
+  closed = 0;
+  console.log("history: 8 → 3 → 8 in both themes, preview only");
   calls.length = 0;
   await page.reload();
   await wait("Запуск библиотеки");

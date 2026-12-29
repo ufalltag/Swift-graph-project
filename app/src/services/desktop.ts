@@ -25,7 +25,8 @@ export const desktop = {
   connectAgent: (key: string | null) => invoke<boolean>("connect_agent", { key }),
   chooseProject: (codex: boolean) => invoke<string | null>("choose_project", { codex }),
   closeSnapshot: () => invoke<void>("close_snapshot"),
-  openSnapshots: () => invoke<[number, string][] | null>("open_snapshots"),
+  openSnapshots: (codex: boolean) => invoke<[number, string][] | null>("open_snapshots", { codex }),
+  previewSnapshot: (current: number, snapshot: number) => invoke<void>("preview_snapshot", { current, snapshot }),
   selectSnapshot: (snapshot: number, local = false) =>
     invoke<string | null>("select_snapshot", { snapshot, local }),
   describeScenarios: (snapshot: number) => invoke<Descriptions>("describe_scenarios", { snapshot }),
