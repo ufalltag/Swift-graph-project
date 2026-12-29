@@ -1,0 +1,11 @@
+/*
+  Prototype.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-29.
+*/
+:global(body) { margin: 0 }
+.prototype h1 { font: var(--type-title) }
+.prototype h2 { font: var(--type-section) }
+.prototype small { font: var(--type-caption); color: var(--muted) }
+.prototype strong { font: var(--type-action) }
