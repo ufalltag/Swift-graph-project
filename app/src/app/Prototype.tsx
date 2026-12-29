@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import { libraryFile, libraryScenarios } from "../demo/library";
 import { Inline, Section, Stack } from "../design-system/layout";
 import "../design-system/tokens/index.css";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 import { AppShell, ScenarioRow } from "./AppShell";
 import { useNavigation, useWorkspaceView } from "./useNavigation";
 import { StepCanvas } from "../features/graph/StepCanvas";
@@ -52,7 +53,7 @@ function Library({ initial, openProject }: { initial: string; openProject?: () =
   }
   return <div className={styles.prototype}>
     <AppShell documentRef={view.documentRef} sidebar={{
-      title: <Menu label="Библиотека" value="library" options={[
+      title: openProject ? <ProjectSwitcher label="Библиотека"/> : <Menu label="Библиотека" value="library" options={[
         { id: "library", label: "Пример проекта" },
       ]} onChange={clear}/>,
       search: <TextField type="search" label="Поиск сценариев" placeholder="Поиск сценариев"

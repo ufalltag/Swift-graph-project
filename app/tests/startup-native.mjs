@@ -19,12 +19,13 @@ const source = realpathSync(process.argv[2]);
 const identifier = "dev.ufalltag.swiftgraph.start-" + randomUUID().toLowerCase();
 const profile = join(homedir(), "Library/Application Support", identifier);
 const folder = join(profile, "Sample");
+const projects = [join(profile, "A", "Library"), join(profile, "B", "Library")];
 const database = join(profile, "graph.sqlite");
 const dist = new URL("../dist/", import.meta.url);
 const html = readFileSync(new URL("index.html", dist), "utf8");
 let run;
 
-async function check(stage, folder) {
+async function check(stage, folder, projects) {
   const invoke = window.__TAURI_INTERNALS__.invoke;
   async function wait(read) {
     for (let i = 0; i < 120; i++) {
@@ -45,7 +46,30 @@ async function check(stage, folder) {
   } else if (stage === 3) {
     await wait(() => document.querySelector(".hits button") && document.querySelector("select[aria-label=Снимок]")?.value === "1");
   } else {
-    await wait(() => has("Пример проекта"));
+    const [a, b] = projects;
+    const turn = Number(sessionStorage.getItem("switch") ?? 0);
+    if (turn === 0 || turn === 3) await wait(() => has("Пример проекта"));
+    if (turn === 0) {
+      for (const path of projects) await invoke("remember_workspace", {folder:path});
+    }
+    if (turn === 1 || turn === 2) {
+      await wait(() => has(turn === 1 ? a : b));
+      if (has(turn === 1 ? b : a)) throw Error("Previous project still visible");
+    }
+    document.querySelector('[aria-haspopup="dialog"]').click();
+    await wait(() => has(a) && has(b));
+    const list = await invoke("recent_workspaces");
+    const order = list.recent.slice(0, 2).map(item => item.path);
+    if (order.join() !== (turn === 1 ? [a,b] : [b,a]).join()) throw Error("Incorrect order");
+    if (turn < 3) {
+      const target = [a,b,"Пример проекта"][turn];
+      sessionStorage.setItem("switch", String(turn + 1));
+      const button = [...document.querySelectorAll("dialog button")].find(el => el.innerText.includes(target));
+      button.click();
+      await wait(() => false); // A successful switch replaces this document.
+    }
+    if (list.kind !== "example") throw Error("Example was not persisted");
+    console.log("Projects A, B and example restored");
   }
   return {stage, title:document.querySelector("h1")?.textContent};
 }
@@ -59,7 +83,7 @@ const server = createServer((req,res) => {
   } else if (req.url === "/check.js") {
     res.setHeader("Content-Type","text/javascript");
     res.setHeader("Cache-Control", "no-store");
-    res.end('(' + check.toString() + ')(' + stage + ',' + JSON.stringify(folder) + ')' +
+    res.end('(' + check.toString() + ')(' + stage + ',' + JSON.stringify(folder) + ',' + JSON.stringify(projects) + ')' +
       '.catch(e=>({error:String(e)})).then(data=>fetch("/done",{method:"POST",body:JSON.stringify(data)}))');
   } else if (/^\/assets\/[\w.-]+\.(js|css)$/.test(req.url)) {
     res.setHeader("Content-Type",req.url.endsWith(".js") ? "text/javascript" : "text/css");
@@ -86,6 +110,7 @@ const build = env => execFileSync("cargo", ["build","--offline","--locked","--bi
 mkdirSync(profile);
 try {
   mkdirSync(folder);
+  for (const project of projects) mkdirSync(project, {recursive:true});
   copyFileSync(source, database);
   await new Promise(done => server.listen(0, "127.0.0.1", done));
   const devUrl = "http://127.0.0.1:" + server.address().port;
@@ -111,6 +136,7 @@ try {
   }
 } finally {
   server.close();
+  for (const project of projects) { rmdirSync(project); rmdirSync(join(project, "..")); }
   for (const path of [database, join(profile, "workspace-v1.json"), folder, profile]) {
     try { (path === folder || path === profile ? rmdirSync : unlinkSync)(path); }
     catch (e) { if (e.code !== "ENOENT") throw e; }

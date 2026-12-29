@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DesktopProject } from "./domain/desktop";
+import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { startup } from "./services/startup";
 import { nativeProjects } from "./services/projects";
 import type { Catalog, Item } from "./domain/project";
@@ -182,6 +183,7 @@ export function Navigator({ codex, local, initial, close }: Props) {
   return <main className="navigator" style={{ colorScheme: theme }}>
     <header>
       <button className="secondary" onClick={close}>‹ Проект</button>
+      <ProjectSwitcher disabled={!catalog && !error} release={catalog?.close}/>
       <h1>Сценарии</h1>
       <select aria-label="Оформление" value={theme} onChange={e => setTheme(e.target.value)}>
         <option value="light dark">Как в системе</option>

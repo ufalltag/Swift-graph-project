@@ -7,6 +7,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
+import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { desktop } from "./services/desktop";
 import type { CodexStatus, Summary } from "./domain/desktop";
 import { Chat, type Project } from "./Chat";
@@ -308,6 +309,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
 
   return (
     <main>
+      <ProjectSwitcher disabled={connected && busy}/>
       <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor"
         strokeWidth="3" strokeLinecap="round" aria-hidden="true">
         <path d="M11 14v20m0-7c0-11 26 0 26-13" />
@@ -405,7 +407,7 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
 async function showExample() {
-  await startup.remember(null);
+  await startup.switchTo({ kind: "example" });
   window.location.reload();
 }
 
@@ -421,12 +423,12 @@ async function start() {
     last = await startup.restore();
   } catch (reason) {
     const { Start } = await import("./features/onboarding/Start");
-    root.render(<Start reason={String(reason)} open={openTools} example={showExample}/>);
+    root.render(<Start switcher={<ProjectSwitcher/>} reason={String(reason)} open={openTools} example={showExample}/>);
     return;
   }
   if (last.kind === "folder") {
     const { Start } = await import("./features/onboarding/Start");
-    root.render(<Start folder={last.path} open={openTools} example={showExample}/>);
+    root.render(<Start switcher={<ProjectSwitcher/>} folder={last.path} open={openTools} example={showExample}/>);
   } else if (last.kind === "snapshot") {
     await import("./legacy/style.css");
     const codex = !last.local || localStorage.getItem(preference) === "true";

@@ -1,0 +1,57 @@
+/*
+  ProjectSwitcher.module.css
+  Swift Graph
+
+  Created by Fayrushin Tagir on 2026-12-29.
+*/
+button.trigger, .dialog button {
+  min-height: var(--control-height);
+  font: var(--type-panel);
+  color: var(--ink);
+  background: transparent;
+  padding: 0 var(--control-inset);
+  border: none;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+button.trigger { color: var(--accent); white-space: nowrap }
+button.trigger:enabled:hover, .dialog button:enabled:hover { background: var(--active) }
+button.trigger:focus-visible, .dialog button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+.dialog {
+  width: min(var(--document-width), 80vw);
+  max-height: 80dvh;
+  box-sizing: border-box;
+  padding: var(--panel-inset);
+  border: var(--divider);
+  border-radius: var(--radius-field);
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--type-body);
+}
+.dialog[open] { display: flex; flex-direction: column; gap: var(--content-gap) }
+.dialog::backdrop { background: var(--inspector-backdrop) }
+.heading { display: flex; justify-content: space-between; align-items: center }
+.dialog :is(h2,h3,p) { margin: 0 }
+.heading h2, .heading button { font: var(--type-section) }
+.dialog h3, .item span, .dialog p { color: var(--muted); font: var(--type-panel) }
+.dialog h3 { border-top: var(--divider); padding: var(--group-gap) var(--control-inset) 0 }
+.dialog p { padding: var(--content-gap) var(--control-inset) }
+.dialog [role="alert"] { color: var(--error) }
+.list { overflow-y: auto }
+.dialog .item {
+  display: grid;
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+  gap: var(--space-1);
+  padding-block: var(--control-inset);
+}
+.item strong { font: var(--type-action) }
+.dialog .item[aria-current] {
+  background: var(--active);
+  color: var(--accent);
+  box-shadow: var(--selection-marker);
+}

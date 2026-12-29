@@ -5,7 +5,11 @@
 //  Created by Fayrushin Tagir on 2026-12-29.
 //
 
-use crate::{analysis, codex::mcp::Selection, store::Store};
+use crate::{
+    analysis,
+    codex::mcp::{close_snapshot, Selection},
+    store::Store,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -20,7 +24,7 @@ const WRITE: &str = "Не удалось сохранить выбор прое�
 const DATABASE: &str = "База снимков недоступна или повреждена.";
 const MISSING: &str = "Выбранный снимок больше не найден в базе.";
 
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LastWorkspace {
     Example,
@@ -43,23 +47,91 @@ fn file(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
         .join("workspace-v1.json"))
 }
 
+const RECENT_LIMIT: usize = 10;
+const STALE: &str = "Список проектов изменился. Откройте его снова.";
+
+#[derive(Serialize, Deserialize)]
+pub struct History {
+    // The top-level choice remains readable by 14.1.
+    #[serde(flatten)]
+    current: LastWorkspace,
+    #[serde(default)]
+    recent: Vec<LastWorkspace>,
+}
+
+impl LastWorkspace {
+    fn identity(&self) -> Option<(&Path, Option<&Path>)> {
+        match self {
+            Self::Example => None,
+            Self::Folder { path } => Some((path, None)),
+            Self::Snapshot {
+                root, path, local, ..
+            } => Some((Path::new(root), (!local).then_some(path.as_path()))),
+        }
+    }
+}
+
+impl History {
+    fn select(&mut self, choice: LastWorkspace) {
+        if let Some(key) = choice.identity() {
+            self.recent.retain(|entry| entry.identity() != Some(key));
+            self.recent.insert(0, choice.clone());
+            self.recent.truncate(RECENT_LIMIT);
+        }
+        self.current = choice;
+    }
+
+    fn resolve(&self, requested: LastWorkspace) -> Result<LastWorkspace, &'static str> {
+        if !self.recent.contains(&requested) {
+            return Err(STALE);
+        }
+        validate(&requested)?;
+        Ok(requested)
+    }
+}
+
+fn history(file: &Path) -> Result<History, &'static str> {
+    let bytes = match fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Ok(History {
+                current: LastWorkspace::Example,
+                recent: vec![],
+            })
+        }
+        Err(_) => return Err(INVALID),
+    };
+    let mut list: History = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    // Import a single saved choice from 14.1 without touching the file at startup.
+    if list.recent.is_empty() {
+        list.select(list.current.clone());
+    }
+    Ok(list)
+}
+
 fn save(file: &Path, choice: &LastWorkspace) -> Result<(), &'static str> {
+    // A deliberate new choice can recover a damaged settings file.
+    let mut list = history(file).unwrap_or(History {
+        current: LastWorkspace::Example,
+        recent: vec![],
+    });
+    list.select(choice.clone());
     let dir = file.parent().ok_or(WRITE)?;
     fs::create_dir_all(dir).map_err(|_| WRITE)?;
     let temp = tempfile::NamedTempFile::new_in(dir).map_err(|_| WRITE)?;
-    serde_json::to_writer(temp.as_file(), choice).map_err(|_| WRITE)?;
+    serde_json::to_writer(temp.as_file(), &list).map_err(|_| WRITE)?;
     temp.persist(file).map_err(|_| WRITE)?;
     Ok(())
 }
 
 fn read(file: &Path) -> Result<LastWorkspace, &'static str> {
-    let bytes = match fs::read(file) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(LastWorkspace::Example),
-        Err(_) => return Err(INVALID),
-    };
-    let choice = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-    match &choice {
+    let choice = history(file)?.current;
+    validate(&choice)?;
+    Ok(choice)
+}
+
+fn validate(choice: &LastWorkspace) -> Result<(), &'static str> {
+    match choice {
         LastWorkspace::Example => (),
         LastWorkspace::Folder { path } => check_folder(path)?,
         LastWorkspace::Snapshot {
@@ -76,7 +148,7 @@ fn read(file: &Path) -> Result<LastWorkspace, &'static str> {
             }
         }
     }
-    Ok(choice)
+    Ok(())
 }
 
 fn check_folder(path: &Path) -> Result<(), &'static str> {
@@ -95,6 +167,37 @@ fn snapshot_root(path: &Path, snapshot: i64) -> Result<String, &'static str> {
         .find(|(id, _)| *id == snapshot)
         .map(|(_, root)| root)
         .ok_or(MISSING)
+}
+
+#[tauri::command]
+pub async fn recent_workspaces(app: tauri::AppHandle) -> Result<History, &'static str> {
+    let file = file(&app)?;
+    tokio::task::spawn_blocking(move || history(&file))
+        .await
+        .map_err(|_| INVALID)?
+}
+
+#[tauri::command]
+pub async fn switch_workspace(
+    app: tauri::AppHandle,
+    selection: State<'_, Mutex<Selection>>,
+    choice: LastWorkspace,
+) -> Result<(), &'static str> {
+    let file = file(&app)?;
+    let (file, choice) = tokio::task::spawn_blocking(move || {
+        // The example remains a recovery path even with a damaged profile.
+        let choice = match choice {
+            LastWorkspace::Example => LastWorkspace::Example,
+            project => history(&file)?.resolve(project)?,
+        };
+        Ok::<_, &'static str>((file, choice))
+    })
+    .await
+    .map_err(|_| INVALID)??;
+    close_snapshot(selection).await?;
+    tokio::task::spawn_blocking(move || save(&file, &choice))
+        .await
+        .map_err(|_| WRITE)?
 }
 
 #[tauri::command]
@@ -222,5 +325,67 @@ mod tests {
         assert!(!path.exists());
         fs::write(&path, "broken").unwrap();
         assert_eq!(read(&file), Err(DATABASE));
+    }
+
+    #[test]
+    fn migrate_switch_and_keep_same_named_projects_distinct() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("workspace-v1.json");
+        let project = |parent: &str| {
+            let path = dir.path().join(parent).join("Library");
+            fs::create_dir_all(&path).unwrap();
+            LastWorkspace::Folder { path }
+        };
+        let a = project("one");
+        let b = project("two");
+        fs::write(&file, serde_json::to_vec(&a).unwrap()).unwrap();
+        assert_eq!(history(&file).unwrap().recent, [a.clone()]);
+        save(&file, &b).unwrap();
+        let list = history(&file).unwrap();
+        assert_eq!(list.resolve(project("unknown")), Err(STALE));
+        save(&file, &list.resolve(a.clone()).unwrap()).unwrap();
+        save(&file, &LastWorkspace::Example).unwrap();
+        let list = history(&file).unwrap();
+        assert_eq!(list.current, LastWorkspace::Example);
+        assert_eq!(list.recent, [a.clone(), b.clone()]);
+        fs::remove_dir(dir.path().join("one/Library")).unwrap();
+        assert!(list.resolve(a).is_err());
+        assert_eq!(list.resolve(b.clone()), Ok(b));
+        assert_eq!(read(&file), Ok(LastWorkspace::Example));
+    }
+
+    #[test]
+    fn local_snapshot_replaces_folder_but_external_databases_are_independent() {
+        let mut list = History {
+            current: LastWorkspace::Example,
+            recent: vec![],
+        };
+        let snapshot = |base: &str, local, snapshot| LastWorkspace::Snapshot {
+            path: base.into(),
+            local,
+            snapshot,
+            root: "/Projects/Library".into(),
+        };
+        list.select(LastWorkspace::Folder {
+            path: "/Projects/Library".into(),
+        });
+        list.select(snapshot("local", true, 1));
+        list.select(snapshot("one", false, 1));
+        list.select(snapshot("two", false, 1));
+        list.select(snapshot("local", true, 2));
+        assert_eq!(
+            list.recent,
+            [
+                snapshot("local", true, 2),
+                snapshot("two", false, 1),
+                snapshot("one", false, 1)
+            ]
+        );
+        for n in 0..15 {
+            list.select(LastWorkspace::Folder {
+                path: format!("/project/{n}").into(),
+            });
+        }
+        assert_eq!(list.recent.len(), RECENT_LIMIT);
     }
 }
