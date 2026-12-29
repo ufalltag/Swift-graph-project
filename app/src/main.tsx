@@ -10,6 +10,10 @@ import ReactDOM from "react-dom/client";
 import { ProjectSwitcher } from "./app/ProjectSwitcher";
 import { desktop } from "./services/desktop";
 import { AgentConnection } from "./features/onboarding/AgentConnection";
+import { FolderSelection } from "./features/onboarding/FolderSelection";
+import { Button } from "./design-system/controls";
+import { Inline, Stack } from "./design-system/layout";
+import styles from "./features/onboarding/Onboarding.module.css";
 import type { Summary } from "./domain/desktop";
 import { Chat, type Project } from "./Chat";
 import { Usage } from "./Usage";
@@ -140,8 +144,10 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
     if (result.failures.length) setError(result.failures[0][1]);
   }
 
+  const analyzing = useRef(false);
   async function analyze() {
-    if (!folder || busy) return;
+    if (!agent || !folder || busy || analyzing.current) return;
+    analyzing.current = true;
     setBusy(true);
     setError("");
     try {
@@ -163,7 +169,10 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
     } catch (reason) {
       setReport("");
       setError(String(reason));
-    } finally { setBusy(false); }
+    } finally {
+      analyzing.current = false;
+      setBusy(false);
+    }
   }
 
   async function describe() {
@@ -208,84 +217,69 @@ function App({ initialFolder = "" }: { initialFolder?: string }) {
   }} />;
 
   return (
-    <main>
-      <ProjectSwitcher disabled={busy}/>
-      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor"
-        strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-        <path d="M11 14v20m0-7c0-11 26 0 26-13" />
-        <circle cx="11" cy="9" r="5" /><circle cx="11" cy="39" r="5" /><circle cx="37" cy="9" r="5" />
-      </svg>
-        <section>
-          <h1>{folder ? "Анализ проекта" : "Выберите проект"}</h1>
-          <p role="status">{api ? "Агент OpenAI подключён." : "Codex подключён через ChatGPT."} Выбор папки не запускает анализ.</p>
-          {folder && <output>{folder}</output>}
-          {folder && <button disabled={busy} onClick={analyze}>Анализ</button>}
-          <button autoFocus className={folder || snapshot !== null ? "secondary" : ""} disabled={busy} onClick={() => chooseProject()}>
-            {folder ? "Выбрать другую папку…" : "Выбрать проект…"}
-          </button>
-          <div role="status">{report}</div>
-          {error && <p role="alert">{error}</p>}
-          <details className="directory" key={folder}>
-            <summary>Указать путь к папке…</summary>
-            <form onSubmit={event => {
-              event.preventDefault();
-              if (busy) return;
-              event.currentTarget.closest("details")!.open = false;
-              void chooseProject(String(new FormData(event.currentTarget).get("directory")));
-            }}>
-              <label htmlFor="directory">Полный путь к папке проекта</label>
-              <input id="directory" name="directory" required pattern="/.*" title="Путь должен начинаться с /"
-                defaultValue={folder} disabled={busy} autoComplete="off" spellCheck={false} />
-              <button disabled={busy}>Выбрать папку</button>
-            </form>
-          </details>
-          {summary && <div className="result">
-            <strong>Сохранён снимок № {summary.snapshot}</strong>
-            <div>Файлов {summary.files} · Переходов {summary.transitions} · Событий {summary.events}</div>
-            {summary.warnings.length > 0 && <details>
-              <summary>Неполный индекс · Предупреждений {summary.warnings.length}</summary>
-              {summary.warnings.map((message, i) => <p key={i}>{message}</p>)}
-            </details>}
-          </div>}
-          <button className="secondary" disabled={busy} onClick={() => setNavigating(true)}>
+    <FolderSelection folder={folder} api={api} busy={busy} choose={chooseProject} analyze={analyze}
+      navigation={<>
+        <ProjectSwitcher disabled={busy}/>
+        <Button disabled={busy} onClick={() => void showExample().catch(e => setError(String(e)))}>Открыть пример</Button>
+      </>}
+      connection={<>
+        <Button disabled={busy} onClick={changeConnection}>Сменить подключение</Button>
+        {!api && <Button disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</Button>}
+      </>}>
+      {report && <div role="status">{report}</div>}
+      {error && <p role="alert">{error}</p>}
+      <Stack className={styles.tools}>
+        <Inline>
+          <Button disabled={busy} onClick={() => setNavigating(true)}>
             {summary || snapshot !== null ? "Сценарии снимка" : "Сохранённые сценарии"}
-          </button>
-          {api ? <>
-            <button className="secondary" disabled={busy} onClick={openChat}>Чат по снимку…</button>
-            <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
-          </> : <>
-            <button className="secondary" disabled={busy} onClick={() => openSnapshot()}>
-              {snapshots.length ? "Сменить базу…" : "Открыть снимок…"}
-            </button>
-            {snapshots.length > 0 && <div className="snapshot">
-              <label htmlFor="snapshot">Снимок графа</label>
-              <select ref={snapshotField} id="snapshot" disabled={busy}
-                title={snapshots.find(([id]) => id === snapshot)?.[1]} value={snapshot ?? ""}
-                onChange={event => openSnapshot(Number(event.target.value))}>
-                {snapshot === null && <option disabled value="">Подключение…</option>}
-                {snapshots.map(([id, root]) => <option key={id} value={id} title={root}>
-                  № {id} · {root.length > 40 ? "…/" + root.split("/").slice(-2).join("/") : root}
-                </option>)}
-              </select>
+          </Button>
+        </Inline>
+        <details open={!!summary || snapshot !== null}>
+          <summary>Работа со снимками</summary>
+          <Stack>
+            {summary && <div className="result">
+              <strong>Сохранён снимок № {summary.snapshot}</strong>
+              <div>Файлов {summary.files} · Переходов {summary.transitions} · Событий {summary.events}</div>
+              {summary.warnings.length > 0 && <details>
+                <summary>Неполный индекс · Предупреждений {summary.warnings.length}</summary>
+                {summary.warnings.map((message, i) => <p key={i}>{message}</p>)}
+              </details>}
             </div>}
-            {snapshot !== null && !previewWarning && <button className={summary ? "secondary" : ""} disabled={busy} onClick={() => {
-              if (summary) { setProject({ snapshot, root: folder }); return; }
-              const selected = snapshots.find(([id]) => id === snapshot);
-              if (selected) setProject({ snapshot, root: selected[1] });
-            }}>Открыть чат с Codex</button>}
-            {snapshot !== null && !previewWarning && <button className="secondary" disabled={busy} onClick={describe}>Создать описания</button>}
-            {!folder && <p id="snapshot-help" role="status">{previewWarning
-              ? `${previewWarning} Сценарии можно искать и открывать без чата.`
-              : snapshot !== null
-              ? "Codex обнаружил все 5 инструментов Swift Graph."
-              : snapshots.length ? "Проверяем инструменты Swift Graph…"
-              : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>}
-          </>}
-        </section>
-      {!api && <button className="secondary" disabled={busy} onClick={() => setShowUsage(true)}>Расход и лимиты</button>}
-      <button className="secondary" disabled={busy} onClick={changeConnection}>Сменить подключение</button>
-      <button className="secondary" disabled={busy} onClick={() => void showExample().catch(e => setError(String(e)))}>Открыть пример</button>
-    </main>
+            {api ? <>
+              <Button disabled={busy} onClick={openChat}>Чат по снимку…</Button>
+              <p id="snapshot-help">Для чата откройте доверенную базу SQLite. Будет выбран последний сохранённый снимок из неё.</p>
+            </> : <>
+              <Button disabled={busy} onClick={() => openSnapshot()}>
+                {snapshots.length ? "Сменить базу…" : "Открыть снимок…"}
+              </Button>
+              {snapshots.length > 0 && <div className="snapshot">
+                <label htmlFor="snapshot">Снимок графа</label>
+                <select ref={snapshotField} id="snapshot" disabled={busy}
+                  title={snapshots.find(([id]) => id === snapshot)?.[1]} value={snapshot ?? ""}
+                  onChange={event => openSnapshot(Number(event.target.value))}>
+                  {snapshot === null && <option disabled value="">Подключение…</option>}
+                  {snapshots.map(([id, root]) => <option key={id} value={id} title={root}>
+                    № {id} · {root.length > 40 ? "…/" + root.split("/").slice(-2).join("/") : root}
+                  </option>)}
+                </select>
+              </div>}
+              {snapshot !== null && !previewWarning && <Button disabled={busy} onClick={() => {
+                if (summary) { setProject({ snapshot, root: folder }); return; }
+                const selected = snapshots.find(([id]) => id === snapshot);
+                if (selected) setProject({ snapshot, root: selected[1] });
+              }}>Открыть чат с Codex</Button>}
+              {snapshot !== null && !previewWarning && <Button disabled={busy} onClick={describe}>Создать описания</Button>}
+              {!folder && <p id="snapshot-help" role="status">{previewWarning
+                ? `${previewWarning} Сценарии можно искать и открывать без чата.`
+                : snapshot !== null
+                ? "Codex обнаружил все 5 инструментов Swift Graph."
+                : snapshots.length ? "Проверяем инструменты Swift Graph…"
+                : "Откройте доверенную базу SQLite. Codex подключит последний снимок, затем можно выбрать другой."}</p>}
+            </>}
+          </Stack>
+        </details>
+      </Stack>
+    </FolderSelection>
   );
 }
 

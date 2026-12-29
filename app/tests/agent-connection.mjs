@@ -17,6 +17,9 @@ try {
     const marker = randomUUID();
     let leaked = false;
     const calls = [];
+    const analyses = [];
+    const folders = [];
+    let analysis;
     let state = "signedOut";
     let loginCount = 0;
     let keyCount = 0;
@@ -49,6 +52,11 @@ try {
           login.resolve(true);
           return;
         case "close_snapshot": return;
+        case "remember_workspace": return;
+        case "choose_project": return folders.shift();
+        case "analyze_project":
+          analyses.push([args.folder, args.codex]);
+          return analysis.promise;
         case "connect_agent":
           if (args.key === null) return keyCount === 2;
           if (args.key !== marker) errors.push("unexpected key");
@@ -57,7 +65,7 @@ try {
         default: errors.push(command);
       }
     });
-    await page.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: window.bridge }; });
+    await page.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: window.bridge, transformCallback: () => 1 }; });
     const button = name => page.getByRole("button", {name,exact:true});
     const click = name => button(name).click();
     const wait = text => page.getByText(text).first().waitFor();
@@ -72,6 +80,45 @@ try {
       ].some(text => text.includes(value)), marker);
       assert.ok(!exposed && !leaked, "credential exposed");
     };
+    async function checkFolder(codex) {
+      const first = "/Projects/Library";
+      const second = "/Users/Developer/" + "Long Project Name/".repeat(6) + "Library";
+      const manual = "/Projects/Мой проект";
+      const before = analyses.length;
+      folders.push(first, second, null);
+      analysis = Promise.withResolvers();
+      assert.equal(await button("Анализ").count(), 0);
+      const heading = async () => (await page.locator("h1").boundingBox()).y;
+      const top = await heading();
+      await checkScreen();
+      await click("Выбрать проект…");
+      await wait(first);
+      assert.equal(await heading(), top);
+      await click("Выбрать другую папку…");
+      await wait(second);
+      await click("Выбрать другую папку…");
+      await page.waitForFunction(() => !document.querySelector("main button:disabled"));
+      await wait(second);
+      await checkScreen();
+      if (codex) {
+        await page.getByText("Указать путь к папке…").click();
+        const path = page.getByLabel("Полный путь к папке проекта");
+        await path.fill(manual);
+        assert.ok(await button("Анализ").isDisabled());
+        await path.press("Enter");
+        await wait(manual);
+      }
+      assert.equal(analyses.length, before);
+      if (codex) await button("Анализ").dblclick();
+      else await click("Анализ");
+      await wait("Проверяем подключение…");
+      assert.ok(await button("Анализ").isDisabled());
+      assert.ok(await button("Выбрать другую папку…").isDisabled());
+      analysis.resolve({snapshot:7, files:1, events:0, transitions:0, warnings:[]});
+      await wait("События для описания не найдены.");
+      assert.deepEqual(analyses.slice(before), [[codex ? manual : second, codex]]);
+      console.log(colorScheme, codex ? "Codex" : "API", "before analysis = 0", codex ? "double click = 1" : "click = 1");
+    }
     await page.goto("https://local.invalid/index.html");
     await click("Открыть проект…");
     await wait("ИИ объясняет сценарии");
@@ -91,6 +138,7 @@ try {
     await click("Подключить Codex");
     await wait("Выберите проект");
     assert.equal(await page.evaluate(() => localStorage.getItem("codexSelected")), "true");
+    await checkFolder(true);
     state = "missing";
     await click("Сменить подключение");
     await wait("Codex CLI не найден");
@@ -120,6 +168,7 @@ try {
     await wait("Агент OpenAI подключён");
     assert.deepEqual(calls, ["restore_workspace","connect_agent"]);
     await checkSecret();
+    await checkFolder(false);
     assert.deepEqual(errors, []);
     console.log(colorScheme, "privacy, cancel, late success, retry, explicit API, saved key, no leaks OK");
     await page.close();

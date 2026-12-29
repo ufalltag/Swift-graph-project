@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Button, TextField } from "../../design-system/controls";
 import { Inline, Section, Stack } from "../../design-system/layout";
 import type { CodexStatus } from "../../domain/desktop";
-import styles from "./AgentConnection.module.css";
+import styles from "./Onboarding.module.css";
 
 type Method = "codex" | "api";
 type Phase = "checking" | "idle" | "login" | "cancelling" | "verifying";

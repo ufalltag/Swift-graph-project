@@ -89,6 +89,7 @@ try {
   assert.deepEqual(calls, ["restore_workspace"]);
   await click("Подключить агента…");
   await wait("/Projects/Library");
+  await page.getByText("Работа со снимками").click();
   await click("Открыть снимок…");
   await wait("Создать описания");
   calls.length = 0;

@@ -1,5 +1,5 @@
 /*
-  AgentConnection.module.css
+  Onboarding.module.css
   Swift Graph
 
   Created by Fayrushin Tagir on 2026-12-29.
@@ -17,6 +17,8 @@ main.screen {
 }
 .screen .content {
   width: min(var(--document-width), 100%);
+  min-width: 0;
+  overflow-wrap: anywhere;
   min-height: calc(var(--window-min-height) - 2 * var(--page-inset));
 }
 .screen :is(h1, h2, p, label) { margin: 0; color: inherit; overflow-wrap: anywhere }
@@ -30,3 +32,13 @@ main.screen {
 .screen button.primary { background: var(--active); color: var(--accent) }
 .screen button.primary:hover { text-decoration: underline }
 .screen button:enabled:is(:hover, :active) { background: var(--active); color: var(--accent) }
+.screen .path {
+  margin: 0;
+  overflow-wrap: anywhere;
+  max-block-size: calc(3 * var(--control-height));
+  overflow: auto;
+  user-select: text;
+}
+.screen summary { cursor: pointer; color: var(--accent); font: var(--type-panel) }
+.screen details[open] > summary { margin-bottom: var(--content-gap) }
+.screen .tools { border-top: var(--divider); padding-top: var(--group-gap) }
