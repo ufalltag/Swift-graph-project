@@ -17,10 +17,21 @@ import { StepCanvas } from "../features/graph/StepCanvas";
 import styles from "./Prototype.module.css";
 
 function Prototype() {
-  const nav = useNavigation("favorites");
+  const first = libraryScenarios.find(item => item.id === "favorites") ?? libraryScenarios[0];
+  if (!first) return <div className={styles.prototype}>
+    <AppShell sidebar={{ title: "Библиотека", search: null, content: "Нет сценариев", footer: "Пример проекта" }}
+      toolbar="Шаги" question="В примере вопросы не отправляются">
+      <h1>В библиотеке пока нет сценариев</h1>
+    </AppShell>
+  </div>;
+  return <Library initial={first.id}/>;
+}
+
+function Library({ initial }: { initial: string }) {
+  const nav = useNavigation(initial);
   const view = useWorkspaceView(nav, true);
   const scenario = libraryScenarios.find(item => item.id === nav.current.entry)!;
-  const selected = nav.current.selection?.step ?? scenario.steps[0].id;
+  const selected = nav.current.selection?.step ?? scenario.steps[0]?.id;
   const expanded = nav.current.view.expanded;
   const choice = scenario.steps.find(step => step.next.length > 1);
   const showBranches = expanded.includes("branches");
@@ -33,7 +44,7 @@ function Prototype() {
   });
   const [query, search] = useState("");
   const [panel, show] = useState<{ opener: HTMLElement; code: boolean }>();
-  const step = scenario.steps.find(item => item.id === selected)!;
+  const step = scenario.steps.find(item => item.id === selected);
   const current = useRef<HTMLButtonElement>(null);
   const items = libraryScenarios.filter(item => item.title.toLowerCase().includes(query.trim().toLowerCase()));
   function clear() {
@@ -65,7 +76,7 @@ function Prototype() {
       </Stack>,
     }} inspector={panel && {
       title: panel.code ? "Код шага" : "Открыть проект", opener: panel.opener, onClose: () => show(undefined),
-      children: panel.code ? <Stack gap="section">
+      children: panel.code && step ? <Stack gap="section">
         <Section><small>Пример проекта</small><h2>{step.title}</h2><p>{step.detail}</p></Section>
         <Section>
           <strong>{libraryFile}</strong><small>Строка {step.line}</small>
@@ -74,15 +85,15 @@ function Prototype() {
       </Stack> : <p>В прототипе доступна только «Библиотека». Чтобы открыть свой проект, запустите обычную версию Swift Graph.</p>,
     }} toolbar={<Inline role="group" aria-label="Представление">
       <Button aria-pressed={!graph} onClick={() => view.visit(scenario.id)}>Шаги</Button>
-      <Button aria-pressed={graph} onClick={() => view.visit(scenario.id, "graph")}>Граф</Button>
-      <Button onClick={event => show({ opener: event.currentTarget, code: true })}>Код шага</Button>
+      <Button disabled={!step} aria-pressed={graph} onClick={() => view.visit(scenario.id, "graph")}>Граф</Button>
+      <Button disabled={!step} onClick={event => show({ opener: event.currentTarget, code: true })}>Код шага</Button>
     </Inline>} question={<Inline className={styles.question}>
       <TextField label="Вопрос о сценарии" disabled placeholder="Вопрос о сценарии" aria-describedby="reason"/>
       <small id="reason">В примере вопросы не отправляются</small>
     </Inline>}>
       <Stack gap="section">
         <Section><h1>{scenario.title}</h1><p>{scenario.summary}</p></Section>
-        {graph ? <StepCanvas steps={nodes} selected={selected}
+        {!step ? <p>В этом сценарии пока нет шагов</p> : graph ? <StepCanvas steps={nodes} selected={selected}
           initial={nav.current.view.camera} onMove={view.rememberCamera}
           onSelect={id => {
             nav.select({ step: id });

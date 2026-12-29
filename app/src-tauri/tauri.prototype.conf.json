@@ -1,0 +1,12 @@
+{
+  "productName": "Swift Graph Prototype",
+  "identifier": "dev.ufalltag.swiftgraph.prototype",
+  "app": {
+    "windows": [{
+      "title": "Swift Graph · Пример проекта",
+      "url": "prototype.html",
+      "width": 1240, "height": 760, "minWidth": 980, "minHeight": 580
+    }]
+  },
+  "bundle": { "externalBin": [] }
+}

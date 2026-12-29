@@ -9,7 +9,8 @@
     "tauri": "npm run prepare:swift && tauri",
     "prepare:swift": "../scripts/build-swift-cli.sh",
     "check:ui": "node --test tests/ui-rules.test.mjs && node scripts/check-ui.mjs",
-    "dev:prototype": "vite --open /prototype.html"
+    "dev:prototype": "vite --open /prototype.html",
+    "build:prototype": "tauri build --bundles app --config src-tauri/tauri.prototype.conf.json"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

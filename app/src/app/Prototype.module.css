@@ -86,3 +86,4 @@
 }
 .question input { flex: 1 }
 .question small { flex: none }
+.prototype :is(h1, h2, p, .step) { overflow-wrap: anywhere }
